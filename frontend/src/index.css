@@ -1,1 +1,107 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --color-papel: #f6f5f1;
+  --color-tinta: #1c2230;
+  --color-tenue: #5b6375;
+  --color-linea: #e1ded6;
+  --color-acento: #2f5bd3;
+  --color-acento-suave: #e6ecfb;
+
+  /* Estados del simulador */
+  --color-ok: #1f8a5b;
+  --color-ok-suave: #e3f3ea;
+  --color-meta: #b7791f;
+  --color-meta-suave: #fbf0dc;
+  --color-mal: #c2413b;
+  --color-mal-suave: #f9e3e1;
+}
+
+html {
+  background: var(--color-papel);
+  color: var(--color-tinta);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barra desplazable de notas */
+input[type='range'].slider-nota {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  --relleno: 50%;
+  --color-barra: var(--color-acento);
+}
+input[type='range'].slider-nota:focus-visible {
+  outline: 2px solid var(--color-acento);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+input[type='range'].slider-nota::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--color-barra) var(--relleno), var(--color-linea) var(--relleno));
+}
+input[type='range'].slider-nota::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-linea);
+}
+input[type='range'].slider-nota::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-barra);
+}
+input[type='range'].slider-nota::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -7px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: white;
+  border: 3px solid var(--color-barra);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+input[type='range'].slider-nota::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: white;
+  border: 3px solid var(--color-barra);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+input[type='range'].slider-nota.libre {
+  --color-barra: color-mix(in srgb, var(--color-acento) 45%, white);
+}
+
+@layer components {
+  .btn-pri {
+    @apply inline-flex items-center gap-1.5 rounded-lg bg-tinta px-3.5 py-2 text-sm font-medium text-papel shadow-sm transition hover:bg-tinta/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-sec {
+    @apply inline-flex items-center gap-1.5 rounded-lg border border-linea bg-white px-3.5 py-2 text-sm font-medium text-tinta transition hover:border-tinta/30 hover:bg-papel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-icono {
+    @apply inline-grid size-8 place-items-center rounded-md text-tenue transition hover:bg-papel hover:text-tinta focus-visible:outline-2 focus-visible:outline-acento;
+  }
+  .campo {
+    @apply w-full rounded-md border border-linea bg-white px-2.5 py-1.5 text-sm outline-none transition focus:border-acento focus:ring-2 focus:ring-acento/20;
+  }
+  .etiqueta {
+    @apply mb-1 block text-xs font-medium text-tenue;
+  }
+}

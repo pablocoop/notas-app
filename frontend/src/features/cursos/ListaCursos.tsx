@@ -1,0 +1,139 @@
+import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { BookOpen, Download, Plus, Upload } from 'lucide-react'
+import { useCursos } from '../../store/cursos'
+import { CLASES_TONO, estadoCurso, textoCorto, tonoDe } from '../../lib/estado'
+import { fmtNota, fmtPct } from '../../lib/formato'
+import { cursoEjemplo } from '../../lib/plantillas'
+import type { Curso } from '../../types/curso'
+
+export function ListaCursos() {
+  const cursos = useCursos((s) => s.cursos)
+  const guardarCurso = useCursos((s) => s.guardarCurso)
+  const exportar = useCursos((s) => s.exportar)
+  const importar = useCursos((s) => s.importar)
+  const archivo = useRef<HTMLInputElement>(null)
+  const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
+
+  const descargar = () => {
+    const blob = new Blob([JSON.stringify(exportar(), null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `notasdenotas-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const cargar = async (f: File) => {
+    try {
+      const { importados } = importar(JSON.parse(await f.text()))
+      setAviso({ tipo: 'ok', texto: `Se importaron ${importados} curso(s).` })
+    } catch {
+      setAviso({ tipo: 'error', texto: 'El archivo no es un respaldo válido de NotasDeNotas.' })
+    }
+  }
+
+  return (
+    <section>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Mis cursos</h1>
+          <p className="text-sm text-tenue">Registra cómo se evalúa cada curso y estima lo que necesitas.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={descargar} disabled={cursos.length === 0} className="btn-sec">
+            <Download className="size-4" aria-hidden /> Exportar
+          </button>
+          <button onClick={() => archivo.current?.click()} className="btn-sec">
+            <Upload className="size-4" aria-hidden /> Importar
+          </button>
+          <input
+            ref={archivo}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) void cargar(f)
+              e.target.value = ''
+            }}
+          />
+          <Link to="/curso/nuevo" className="btn-pri">
+            <Plus className="size-4" aria-hidden /> Nuevo curso
+          </Link>
+        </div>
+      </div>
+
+      {aviso && (
+        <p role="status" className={`mb-4 rounded-lg border px-3 py-2 text-sm ${aviso.tipo === 'ok' ? CLASES_TONO.ok : CLASES_TONO.mal}`}>
+          {aviso.texto}
+        </p>
+      )}
+
+      {cursos.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-linea bg-white/60 p-10 text-center">
+          <BookOpen className="mx-auto size-10 text-tenue" aria-hidden />
+          <p className="mt-3 text-lg font-medium">Aún no tienes cursos</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-tenue">
+            Crea un curso con sus componentes y ponderaciones, o carga un ejemplo para ver cómo funciona el simulador.
+          </p>
+          <div className="mt-5 flex justify-center gap-2">
+            <button onClick={() => guardarCurso(cursoEjemplo())} className="btn-sec">
+              Cargar ejemplo
+            </button>
+            <Link to="/curso/nuevo" className="btn-pri">
+              <Plus className="size-4" aria-hidden /> Nuevo curso
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {cursos.map((c) => (
+            <li key={c.id}>
+              <TarjetaCurso curso={c} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function TarjetaCurso({ curso }: { curso: Curso }) {
+  const { resumen, estimacion } = estadoCurso(curso)
+  const tono = tonoDe(estimacion, curso)
+  const nEval = curso.componentes.reduce((a, c) => a + c.evaluaciones.length, 0)
+
+  return (
+    <Link
+      to={`/curso/${curso.id}`}
+      className="block rounded-xl border border-linea bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-acento/40 hover:shadow-md"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{curso.nombre}</p>
+          <p className="text-xs text-tenue">
+            {curso.codigo ? `${curso.codigo} · ` : ''}
+            {curso.componentes.length} componentes · {nEval} evaluaciones
+          </p>
+        </div>
+        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${CLASES_TONO[tono]}`}>
+          {textoCorto(estimacion, curso)}
+        </span>
+      </div>
+      <div className="mt-4 flex items-end justify-between">
+        <div>
+          <p className="text-xs text-tenue">Promedio actual</p>
+          <p className="tabular text-2xl font-semibold">{resumen.parcial === null ? '—' : fmtNota(resumen.parcial, curso.escala)}</p>
+        </div>
+        <div className="w-1/2">
+          <p className="mb-1 text-right text-xs text-tenue">Avance {fmtPct(resumen.avance)}</p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-linea">
+            <div className="h-full rounded-full bg-tinta" style={{ width: `${resumen.avance * 100}%` }} />
+          </div>
+        </div>
+      </div>
+    </Link>
+  )
+}
