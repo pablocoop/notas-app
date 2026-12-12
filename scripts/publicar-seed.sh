@@ -20,10 +20,21 @@ requerir ssh rsync
 uso() { echo "Uso: $0 <ruta/a/seed.enc.json> | --borrar" >&2; exit 1; }
 [[ $# -eq 1 ]] || uso
 
+# Si está habilitada la API (configurar-escritura.sh), los datos viven en ~/notas-datos;
+# si no, en el archivo estático public_www/notas/data/seed.enc.json.
+destino_datos() {
+  if remoto "test -d '${REMOTE_HOME}/notas-datos'"; then
+    DIR_DATOS="${REMOTE_HOME}/notas-datos"
+  else
+    DIR_DATOS="${DESTINO}/data"
+  fi
+}
+
 if [[ "$1" == "--borrar" ]]; then
   conectar
-  paso "Borrando ${DESTINO}/data/seed.enc.json"
-  remoto "rm -f '${DESTINO}/data/seed.enc.json'"
+  destino_datos
+  paso "Borrando ${DIR_DATOS}/seed.enc.json"
+  remoto "rm -f '${DIR_DATOS}/seed.enc.json'"
   echo "Listo. «Cargar datos guardados» deja de aparecer en la página."
   exit 0
 fi
@@ -43,10 +54,16 @@ if grep -q '"cursos"' "${ARCHIVO}"; then
 fi
 
 conectar
+destino_datos
 
-paso "Subiendo seed → ${DESTINO}/data/seed.enc.json"
-remoto "mkdir -p '${DESTINO}/data' && chmod 755 '${DESTINO}/data'"
-rsync -pvz --chmod=F644 -e "ssh ${SSH_OPTS[*]}" "${ARCHIVO}" "${REMOTE}:${DESTINO}/data/seed.enc.json"
+paso "Subiendo copia → ${DIR_DATOS}/seed.enc.json"
+if [[ "${DIR_DATOS}" == "${DESTINO}/data" ]]; then
+  remoto "mkdir -p '${DIR_DATOS}' && chmod 755 '${DIR_DATOS}'"
+else
+  # Conserva la versión anterior en el historial, igual que la API.
+  remoto "if [ -f '${DIR_DATOS}/seed.enc.json' ]; then cp '${DIR_DATOS}/seed.enc.json' '${DIR_DATOS}/historial/'\$(date -u +%Y%m%dT%H%M%SZ)'-script.enc.json'; fi"
+fi
+rsync -pvz --chmod=F644 -e "ssh ${SSH_OPTS[*]}" "${ARCHIVO}" "${REMOTE}:${DIR_DATOS}/seed.enc.json"
 
 paso "Listo"
 verificar_url "${URL}data/seed.enc.json"

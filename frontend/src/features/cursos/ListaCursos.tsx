@@ -9,7 +9,10 @@ import type { Curso } from '../../types/curso'
 import { CargarSeed } from '../respaldo/CargarSeed'
 import { PanelRespaldo } from '../respaldo/PanelRespaldo'
 import { textoImportacion } from '../../lib/respaldo'
-import { hayDatosPublicados } from '../../lib/cifrado'
+import { dispositivoRecordado, estadoServidor, type EstadoServidor } from '../../lib/sincronizacion'
+import { BotonGuardarServidor } from '../respaldo/GuardarServidor'
+
+const SIN_SERVIDOR: EstadoServidor = { api: false, hayDatos: false, escritura: false, configurable: false }
 
 /** abrirCarga: la ruta fija #/sincronizar abre directamente «Cargar datos guardados». */
 export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
@@ -17,11 +20,15 @@ export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
   const guardarCurso = useCursos((s) => s.guardarCurso)
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
   const [cargandoSeed, setCargandoSeed] = useState(abrirCarga)
-  // El botón solo aparece si hay datos publicados en el servidor.
-  const [hayServidor, setHayServidor] = useState(abrirCarga)
-  useEffect(() => {
-    void hayDatosPublicados().then((hay) => setHayServidor((v) => v || hay))
-  }, [])
+  // «Cargar» solo aparece si hay datos en el servidor; «Guardar», solo en dispositivos recordados.
+  const [servidor, setServidor] = useState<EstadoServidor>(SIN_SERVIDOR)
+  const [recordado, setRecordado] = useState(false)
+  const refrescar = () => {
+    void estadoServidor().then(setServidor)
+    void dispositivoRecordado().then(setRecordado)
+  }
+  useEffect(refrescar, [])
+  const hayServidor = abrirCarga || servidor.hayDatos
 
   const avisar = (tipo: 'ok' | 'error', texto: string) => setAviso({ tipo, texto })
   const abrirSeed = () => {
@@ -42,6 +49,7 @@ export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
               <CloudDownload className="size-4" aria-hidden /> Cargar datos guardados
             </button>
           )}
+          {servidor.escritura && recordado && cursos.length > 0 && <BotonGuardarServidor onAviso={avisar} onOlvidado={refrescar} />}
           <Link to="/curso/nuevo" className="btn-pri">
             <Plus className="size-4" aria-hidden /> Nuevo curso
           </Link>
@@ -51,9 +59,10 @@ export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
       {cargandoSeed && (
         <CargarSeed
           onCerrar={() => setCargandoSeed(false)}
-          onListo={(r, recordado) => {
+          onListo={(r, recordadoAhora) => {
             setCargandoSeed(false)
-            avisar('ok', textoImportacion(r) + (recordado ? ' Este dispositivo cargará automáticamente las versiones nuevas.' : ''))
+            refrescar()
+            avisar('ok', textoImportacion(r) + (recordadoAhora ? ' Este dispositivo cargará automáticamente las versiones nuevas.' : ''))
           }}
         />
       )}
@@ -95,7 +104,7 @@ export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
         </ul>
       )}
 
-      <PanelRespaldo onAviso={avisar} />
+      <PanelRespaldo onAviso={avisar} servidor={servidor} recordado={recordado} onCambioDispositivo={refrescar} />
     </section>
   )
 }

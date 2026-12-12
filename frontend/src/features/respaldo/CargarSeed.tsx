@@ -70,7 +70,7 @@ export function CargarSeed({ onCerrar, onListo }: Props) {
         <input type="checkbox" checked={recordar} onChange={(e) => setRecordar(e.target.checked)} className="mt-0.5 size-4 accent-tinta" />
         <span>
           Recordar en este dispositivo
-          <span className="block text-xs text-tenue">Al abrir la página se cargarán automáticamente las versiones nuevas, sin pedir la contraseña. No lo uses en equipos compartidos.</span>
+          <span className="block text-xs text-tenue">Al abrir la página se cargarán solas las versiones nuevas y podrás guardar cambios sin escribir la contraseña. No lo uses en equipos compartidos.</span>
         </span>
       </label>
       {error && (

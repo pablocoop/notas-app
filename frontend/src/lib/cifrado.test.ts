@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ErrorSeed, cifrarSeed, descifrarSeed, esSeedCifrada, llaveBase } from './cifrado'
+import { ErrorSeed, cifrarSeed, descifrarSeed, esSeedCifrada, llaveBase, tokenEscritura } from './cifrado'
 import { pesosAPorcentaje } from '../types/curso'
 
 // En los tests se usan pocas iteraciones para que sean rápidos; la app usa 600.000.
@@ -37,6 +37,15 @@ describe('seed cifrada', () => {
     await expect(descifrarSeed(v1, base)).resolves.toEqual(contenido)
     await expect(descifrarSeed(v2, base)).resolves.toMatchObject({ version: 3 })
     await expect(descifrarSeed(v2, await llaveBase('otra'))).rejects.toMatchObject({ motivo: 'clave-incorrecta' })
+  })
+
+  it('el token de escritura es estable, depende de la contraseña y no es la llave de cifrado', async () => {
+    const a1 = await tokenEscritura(await llaveBase('una frase larga y secreta'))
+    const a2 = await tokenEscritura(await llaveBase('una frase larga y secreta'))
+    const b = await tokenEscritura(await llaveBase('otra frase larga'))
+    expect(a1).toBe(a2)
+    expect(a1).not.toBe(b)
+    expect(a1).toMatch(/^[A-Za-z0-9+/]{43}=$/)
   })
 
   it('cada cifrado usa sal e IV distintos', async () => {

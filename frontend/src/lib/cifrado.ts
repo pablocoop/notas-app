@@ -22,7 +22,7 @@ export interface SeedCifrada {
 }
 
 export class ErrorSeed extends Error {
-  readonly motivo: 'clave-incorrecta' | 'formato' | 'sin-soporte'
+  readonly motivo: 'clave-incorrecta' | 'formato' | 'sin-soporte' | 'servidor' | 'sin-datos'
   constructor(motivo: ErrorSeed['motivo'], mensaje: string) {
     super(mensaje)
     this.motivo = motivo
@@ -54,7 +54,19 @@ function subtle(): SubtleCrypto {
  * la contraseña ni la llave; solo sirve para derivar claves de descifrado.
  */
 export async function llaveBase(clave: string): Promise<CryptoKey> {
-  return subtle().importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey'])
+  return subtle().importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey', 'deriveBits'])
+}
+
+const SAL_ESCRITURA = new TextEncoder().encode('notasdenotas:escritura:v1')
+
+/**
+ * Token para autorizar escrituras en el servidor. Se deriva de la contraseña con una
+ * sal fija y distinta de la de cifrado, así que no sirve para descifrar los datos;
+ * el servidor solo guarda su hash.
+ */
+export async function tokenEscritura(base: CryptoKey): Promise<string> {
+  const bits = await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: SAL_ESCRITURA, iterations: ITERACIONES_POR_DEFECTO }, base, 256)
+  return aBase64(new Uint8Array(bits))
 }
 
 async function derivarClave(base: CryptoKey, sal: Uint8Array<ArrayBuffer>, iteraciones: number): Promise<CryptoKey> {
@@ -67,10 +79,10 @@ async function derivarClave(base: CryptoKey, sal: Uint8Array<ArrayBuffer>, itera
   )
 }
 
-export async function cifrarSeed(contenido: unknown, clave: string, iteraciones = ITERACIONES_POR_DEFECTO): Promise<SeedCifrada> {
+export async function cifrarSeed(contenido: unknown, clave: string | CryptoKey, iteraciones = ITERACIONES_POR_DEFECTO): Promise<SeedCifrada> {
   const sal = crypto.getRandomValues(new Uint8Array(16))
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const llave = await derivarClave(await llaveBase(clave), sal, iteraciones)
+  const llave = await derivarClave(typeof clave === 'string' ? await llaveBase(clave) : clave, sal, iteraciones)
   const plano = new TextEncoder().encode(JSON.stringify(contenido))
   const cifrado = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv }, llave, plano))
   return {
@@ -113,34 +125,5 @@ export async function descifrarSeed(seed: unknown, clave: string | CryptoKey): P
     return JSON.parse(new TextDecoder().decode(plano))
   } catch {
     throw new ErrorSeed('formato', 'Los datos están dañados.')
-  }
-}
-
-/** URL de la seed publicada, relativa a la página (…/notas/data/seed.enc.json). */
-export const URL_SEED = './data/seed.enc.json'
-
-/** ¿Hay datos publicados en la ruta fija? (no descarga el contenido). */
-export async function hayDatosPublicados(): Promise<boolean> {
-  try {
-    const res = await fetch(URL_SEED, { method: 'HEAD', cache: 'no-store' })
-    return res.ok
-  } catch {
-    return false
-  }
-}
-
-export async function descargarSeedPublicada(): Promise<unknown> {
-  let res: Response
-  try {
-    res = await fetch(URL_SEED, { cache: 'no-store' })
-  } catch {
-    throw new ErrorSeed('formato', 'No se pudo conectar con el servidor.')
-  }
-  if (res.status === 404) throw new ErrorSeed('formato', 'No hay datos guardados en el servidor.')
-  if (!res.ok) throw new ErrorSeed('formato', `El servidor respondió ${res.status}.`)
-  try {
-    return await res.json()
-  } catch {
-    throw new ErrorSeed('formato', 'Los datos del servidor no tienen un formato válido.')
   }
 }

@@ -1,31 +1,50 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Download, LoaderCircle, Lock, Smartphone, Trash2, Upload } from 'lucide-react'
+import { useRef, useState, type FormEvent } from 'react'
+import { Cloud, Download, LoaderCircle, Lock, Smartphone, Trash2, Upload } from 'lucide-react'
 import { useCursos } from '../../store/cursos'
 import { ErrorSeed, LARGO_MINIMO_CLAVE, cifrarSeed, descifrarSeed, esSeedCifrada } from '../../lib/cifrado'
 import { descargarJson, textoImportacion } from '../../lib/respaldo'
-import { dispositivoRecordado, olvidarDispositivo } from '../../lib/sincronizacion'
+import { olvidarDispositivo, type EstadoServidor } from '../../lib/sincronizacion'
+import { BotonGuardarServidor, ConfigurarServidor } from './GuardarServidor'
 
 interface Props {
   onAviso: (tipo: 'ok' | 'error', texto: string) => void
 }
 
+interface PropsPanel extends Props {
+  servidor: EstadoServidor
+  recordado: boolean
+  onCambioDispositivo: () => void
+}
+
 const hoy = () => new Date().toISOString().slice(0, 10)
 
 /** «Tus datos»: copias de seguridad, este dispositivo y borrado. Textos válidos para cualquier visitante. */
-export function PanelRespaldo({ onAviso }: Props) {
+export function PanelRespaldo({ onAviso, servidor, recordado, onCambioDispositivo }: PropsPanel) {
   const cursos = useCursos((s) => s.cursos)
   const borrarTodo = useCursos((s) => s.borrarTodo)
-  const [recordado, setRecordado] = useState(false)
   const [confirmarBorrado, setConfirmarBorrado] = useState(false)
-
-  useEffect(() => {
-    void dispositivoRecordado().then(setRecordado)
-  }, [cursos])
+  // La configuración inicial solo se ofrece mientras el dueño la tiene habilitada en el servidor.
+  const mostrarServidor = servidor.escritura && (recordado || servidor.configurable)
 
   return (
-    <details className="mt-10 rounded-xl border border-linea bg-white">
+    <details className="mt-10 rounded-xl border border-linea bg-white" open={servidor.configurable && !recordado ? true : undefined}>
       <summary className="cursor-pointer px-4 py-3 font-medium">Tus datos</summary>
       <div className="space-y-6 border-t border-linea px-4 py-4">
+        {mostrarServidor && (
+          <section>
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <Cloud className="size-4 text-tenue" aria-hidden /> Servidor
+            </h3>
+            {recordado ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <BotonGuardarServidor onAviso={onAviso} onOlvidado={onCambioDispositivo} />
+                <span className="text-xs text-tenue">Cifra tus cursos en este dispositivo y los guarda en el servidor.</span>
+              </div>
+            ) : (
+              <ConfigurarServidor onAviso={onAviso} onListo={onCambioDispositivo} />
+            )}
+          </section>
+        )}
         <DescargarCopia hayCursos={cursos.length > 0} onAviso={onAviso} />
         <CargarCopia onAviso={onAviso} />
 
@@ -35,12 +54,12 @@ export function PanelRespaldo({ onAviso }: Props) {
           </h3>
           {recordado ? (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-tenue">
-              Carga automáticamente los datos guardados en el servidor al abrir la página.
+              Carga automáticamente los datos del servidor al abrir la página{servidor.escritura ? ' y puede guardar cambios' : ''}.
               <button
                 className="btn-sec"
                 onClick={async () => {
                   await olvidarDispositivo()
-                  setRecordado(false)
+                  onCambioDispositivo()
                   onAviso('ok', 'Este dispositivo ya no carga los datos automáticamente.')
                 }}
               >
@@ -59,7 +78,7 @@ export function PanelRespaldo({ onAviso }: Props) {
                   onClick={async () => {
                     borrarTodo()
                     await olvidarDispositivo()
-                    setRecordado(false)
+                    onCambioDispositivo()
                     setConfirmarBorrado(false)
                     onAviso('ok', 'Se borraron los datos de este navegador.')
                   }}

@@ -16,11 +16,11 @@ Aplicación web para registrar cursos con sus ponderaciones y estimar las notas 
   - Muestra si el objetivo está asegurado, es alcanzable o es inalcanzable, la nota final proyectada y el rango posible (piso–techo).
   - Opción de considerar el redondeo de la nota final (un 3,95 se informa como 4,0).
 - **Tus datos** (visible para cualquier visitante, sin textos personales): descargar una copia (opcionalmente protegida con contraseña), cargar una copia, olvidar este dispositivo y borrar los datos del navegador.
-- **Datos guardados en el servidor**: si hay una copia protegida publicada en la ruta fija `data/seed.enc.json`, aparece «Cargar datos guardados». Con «Recordar en este dispositivo», la página carga sola las versiones nuevas al abrirse (ideal en el celular). Ver [Datos en el servidor](#datos-en-el-servidor-tus-cursos-en-cualquier-equipo).
+- **Datos guardados en el servidor**: si hay una copia protegida publicada, aparece «Cargar datos guardados». Con «Recordar en este dispositivo», la página carga sola las versiones nuevas al abrirse (ideal en el celular) y, si está habilitado, muestra **Guardar en el servidor** para subir cambios desde cualquier dispositivo recordado. Ver [Datos en el servidor](#datos-en-el-servidor-tus-cursos-en-cualquier-equipo).
 
 ### Limitaciones conocidas
 
-- El servidor del DCC solo sirve archivos estáticos, así que **no hay backend**: los datos se guardan en el `localStorage` de cada navegador. Los datos del servidor van en un solo sentido: lo que editas en otro equipo no vuelve solo al servidor; para actualizarlos, descarga una copia protegida desde el equipo con la versión al día y publícala.
+- El servidor del DCC solo sirve archivos estáticos, así que **no hay backend**: los datos se guardan en el `localStorage` de cada navegador. No hay sincronización automática al editar: los cambios suben al servidor cuando pulsas «Guardar en el servidor» (o publicas con el script).
 - Todas las páginas de `users.dcc.uchile.cl` comparten origen, así que el `localStorage` lo puede leer cualquier página de ese dominio. Para notas personales el riesgo es bajo, pero no guardes ahí nada sensible.
 - No hay cuentas de usuario, periodos ni escenarios guardados (ver `docs/development/arch.md`, fases 2–4).
 
@@ -33,6 +33,7 @@ notas-app/
 │   └── index.ts
 ├── frontend/                # React 19 + Vite 8 + Tailwind 4 + Zustand
 │   ├── vite.config.ts       # base relativa './' y alias @notas/shared → ../shared/src
+│   ├── public/api.php       # API mínima: leer y guardar la copia protegida (datos en ~/notas-datos)
 │   └── src/
 │       ├── app/             # router (HashRouter) y layout
 │       ├── features/        # cursos/, estructura/ (editor), simulador/, respaldo/ (Tus datos)
@@ -44,7 +45,8 @@ notas-app/
 └── scripts/
     ├── lib-dcc.sh           # conexión ssh (contraseña una vez) y rutas del servidor
     ├── deploy-dcc.sh        # build + subida a ~/public_www/notas en anakena
-    └── publicar-seed.sh     # publica una copia protegida en ~/public_www/notas/data/seed.enc.json
+    ├── publicar-seed.sh     # publica una copia protegida desde tu computador
+    └── configurar-escritura.sh # habilita «Guardar en el servidor» desde la página
 ```
 
 El motor de cálculo implementa la sección 7 de `docs/development/arch.md` y se importa con el alias `@notas/shared`; cuando el repo pase a npm workspaces (fase 0) el alias se reemplaza por la dependencia del paquete sin cambiar los `import`.
@@ -148,7 +150,7 @@ Cada deploy reemplaza la carpeta completa. Para publicar una versión anterior: 
 
 La página es pública, así que no muestra instrucciones personales. Esta sección es para quien mantiene el sitio.
 
-**Cómo funciona.** Una *copia protegida* se cifra en el navegador (AES-256-GCM con una clave derivada de la contraseña mediante PBKDF2-SHA-256, 600.000 iteraciones y sal aleatoria). Publicada en la ruta fija `~/public_www/notas/data/seed.enc.json`, cualquiera puede descargarla, pero sin la contraseña no revela nada (ni nombres de cursos ni notas). La contraseña nunca sale del navegador.
+**Cómo funciona.** Una *copia protegida* se cifra en el navegador (AES-256-GCM con una clave derivada de la contraseña mediante PBKDF2-SHA-256, 600.000 iteraciones y sal aleatoria). Publicada en `~/public_www/notas/data/seed.enc.json` (o en `~/notas-datos` si habilitaste [Guardar desde la página](#guardar-desde-la-página-opcional)), cualquiera puede descargarla, pero sin la contraseña no revela nada (ni nombres de cursos ni notas). La contraseña nunca sale del navegador.
 
 **Publicar o actualizar tus cursos** (cada vez que quieras dejarlos al día en el servidor):
 
@@ -177,4 +179,28 @@ Usa siempre la misma contraseña: así los dispositivos recordados siguen cargan
 - Usa una frase larga y **distinta de tu clave del DCC** (p. ej. 4–5 palabras al azar). Como el archivo es público, su protección depende de que la contraseña no se pueda adivinar.
 - Una vez cargados, los cursos quedan en el `localStorage` del navegador, legible por otras páginas de `users.dcc.uchile.cl`.
 - Si crees que alguien conoce la contraseña, publica una copia nueva con otra contraseña (reemplaza a la anterior).
-- Guardar desde la página directamente en el servidor requiere que el servidor ejecute código (p. ej. PHP con tu usuario); hoy la publicación se hace con el script.
+
+## Guardar desde la página (opcional)
+
+Permite que cualquier dispositivo recordado (p. ej. el celular) suba sus cambios con **Guardar en el servidor**, sin usar scripts.
+
+**Cómo funciona**
+
+- `api.php` (se sube con el deploy) lee y guarda la copia protegida en `~/notas-datos`, **fuera de `public_www`**: Apache no la sirve directamente y nadie puede usar esa carpeta para publicar archivos bajo tu URL.
+- Los datos llegan **ya cifrados** desde el navegador; el servidor nunca ve los cursos ni la contraseña.
+- Para guardar se exige un *token* derivado de la contraseña en el navegador (PBKDF2, distinto de la clave de cifrado); el servidor solo guarda su hash.
+- Si otro dispositivo guardó antes, el servidor rechaza el guardado (versión desactualizada); la app descarga esa versión, combina (gana lo editado más recientemente) y vuelve a guardar.
+- Se conservan las últimas 20 versiones en `~/notas-datos/historial/`.
+
+**Habilitar** (después de `./scripts/deploy-dcc.sh`):
+
+```fish
+./scripts/configurar-escritura.sh
+```
+
+Crea `~/notas-datos` con permiso **solo para `www-data`** (ACL) y abre una ventana de 30 minutos. Dentro de ella, abre la página en tu computador → **Tus datos → Servidor**, elige la contraseña (mín. 12 caracteres) y pulsa **Guardar en el servidor**. Esa contraseña queda fija; la ventana se cierra sola. Luego, en el celular: `…/notas/#/sincronizar` → contraseña → **Recordar en este dispositivo**.
+
+Otros comandos: `--estado` (permisos y estado de la API), `--reset` (olvidar la contraseña del servidor y abrir la ventana; los datos quedan), `--desactivar` (solo lectura: la página ya no puede guardar).
+
+**Riesgo que debes aceptar.** En el DCC, PHP se ejecuta como `www-data` para *todas* las cuentas (`prueba.php` mostró `proceso=www-data`). Otro usuario del servidor, con un script PHP propio, podría **borrar o dañar** `~/notas-datos`. **No podría leer tus cursos** (están cifrados) ni **falsificarlos** (AES-GCM detecta alteraciones). Si pasara, tus cursos siguen en los navegadores donde los usas, en el historial y en las copias que descargues; vuelve a guardar o publica con el script. Si no quieres aceptar este riesgo, no ejecutes `configurar-escritura.sh` (o usa `--desactivar`) y publica solo con `publicar-seed.sh`.
+
