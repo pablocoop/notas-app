@@ -16,8 +16,9 @@ Aplicación web para registrar cursos con sus ponderaciones y estimar las notas 
   - Al moverla, queda **fijada** y las demás se recalculan al instante. El candado la libera.
   - Muestra si el objetivo está asegurado, es alcanzable o es inalcanzable, la nota final proyectada y el rango posible (piso–techo).
   - Opción de considerar el redondeo de la nota final (un 3,95 se informa como 4,0).
-- **Tus datos** (visible para cualquier visitante, sin textos personales): descargar una copia (opcionalmente protegida con contraseña), cargar una copia, olvidar este dispositivo y borrar los datos del navegador.
-- **Datos guardados en el servidor**: si hay una copia protegida publicada, aparece «Cargar datos guardados». Con «Recordar en este dispositivo», la página carga sola las versiones nuevas al abrirse (ideal en el celular) y, si está habilitado, muestra **Guardar en el servidor** para subir cambios desde cualquier dispositivo recordado. Ver [Datos en el servidor](#datos-en-el-servidor-tus-cursos-en-cualquier-equipo).
+- **Exportar / Importar** (al inicio de la página): descarga una copia JSON de tus cursos o carga una copia (normal o cifrada; si es cifrada, pide su contraseña).
+- **Tus datos** (visible para cualquier visitante, sin textos personales): aviso de uso, **sesión** (iniciar, mantener en el dispositivo, guardar en el servidor, copia cifrada, cerrar) y borrar los datos del navegador.
+- **Datos guardados en el servidor**: si hay una copia cifrada publicada, en **Tus datos → Sesión** se inicia sesión con su contraseña y los cursos se cargan en el navegador. Con «Mantener la sesión en este dispositivo», la página carga sola las versiones nuevas al abrirse (ideal en el celular) y, si está habilitado, **Guardar en el servidor** sube los cambios. Ver [Datos en el servidor](#datos-en-el-servidor-tus-cursos-en-cualquier-equipo).
 
 ### Limitaciones conocidas
 
@@ -156,7 +157,7 @@ La página es pública, así que no muestra instrucciones personales. Esta secci
 
 **Publicar o actualizar tus cursos** (cada vez que quieras dejarlos al día en el servidor):
 
-1. En la app: **Tus datos → Descargar una copia → Proteger con contraseña** (mínimo 12 caracteres). Se descarga `notasdenotas-AAAA-MM-DD.enc.json`.
+1. En la app, con la sesión iniciada: **Tus datos → Sesión → Copia cifrada**. Se descarga `notasdenotas-AAAA-MM-DD.enc.json`, cifrada con la contraseña de la sesión. (También sirve cualquier copia cifrada con el mismo formato.)
 2. Desde la raíz del repo (pide tu contraseña del DCC una vez):
    ```fish
    ./scripts/publicar-seed.sh ~/Descargas/notasdenotas-2026-12-12.enc.json   # el nombre lleva la fecha de descarga
@@ -168,11 +169,11 @@ Usa siempre la misma contraseña: así los dispositivos recordados siguen cargan
 
 **En el celular (u otro equipo):**
 
-1. Abre **https://users.dcc.uchile.cl/~posorio/notas/#/sincronizar**. Esa ruta abre directamente «Cargar datos guardados» y sirve como acceso directo en la pantalla de inicio.
-2. Ingresa la contraseña y marca **Recordar en este dispositivo**.
+1. Abre **https://users.dcc.uchile.cl/~posorio/notas/#/sincronizar**. Esa ruta abre **Tus datos** con el campo de contraseña listo y sirve como acceso directo en la pantalla de inicio.
+2. Ingresa la contraseña, marca **Mantener la sesión en este dispositivo** y pulsa **Iniciar sesión**.
 3. Desde entonces, al abrir la página se cargan solas las versiones nuevas (aviso «Datos actualizados desde el servidor»). Si un curso se editó más recientemente en el dispositivo, se conserva esa versión.
 
-«Recordar» guarda en el navegador una llave **no exportable** (Web Crypto + IndexedDB): permite abrir versiones futuras, pero ni esta página ni otras del dominio pueden leer la contraseña ni la llave. Cualquiera con acceso a ese navegador sí podría ver los cursos, así que no lo uses en equipos compartidos. Ahí usa **Tus datos → Borrar datos de este navegador** al terminar.
+«Mantener la sesión» guarda en el navegador una llave **no exportable** (Web Crypto + IndexedDB): permite abrir versiones futuras, pero ni esta página ni otras del dominio pueden leer la contraseña ni la llave. Cualquiera con acceso a ese navegador sí podría ver los cursos, así que no lo uses en equipos compartidos. Ahí usa **Cerrar sesión** y **Borrar datos de este navegador** al terminar.
 
 **Quitar los datos del servidor:** `./scripts/publicar-seed.sh --borrar`. Los deploys (`deploy-dcc.sh`) nunca los borran.
 
@@ -200,7 +201,12 @@ Permite que cualquier dispositivo recordado (p. ej. el celular) suba sus cambios
 ./scripts/configurar-escritura.sh
 ```
 
-Crea `~/notas-datos` con permiso **solo para `www-data`** (ACL) y abre una ventana de 30 minutos. Dentro de ella, abre la página en tu computador → **Tus datos → Servidor**, elige la contraseña (mín. 12 caracteres) y pulsa **Guardar en el servidor**. Esa contraseña queda fija; la ventana se cierra sola. Luego, en el celular: `…/notas/#/sincronizar` → contraseña → **Recordar en este dispositivo**.
+Crea `~/notas-datos` con permiso **solo para `www-data`** (ACL) y abre una ventana de 30 minutos. Dentro de ella, abre la página en tu computador → **Tus datos → Sesión**:
+
+- Si ya publicaste una copia cifrada: **Iniciar sesión** con su contraseña y pulsa **Guardar en el servidor**.
+- Si el servidor no tiene datos: elige la contraseña (mín. 12 caracteres) y pulsa **Guardar en el servidor**.
+
+Esa contraseña queda fijada también para guardar; la ventana se cierra sola. Luego, en el celular: `…/notas/#/sincronizar` → contraseña → **Mantener la sesión en este dispositivo**.
 
 Otros comandos: `--estado` (permisos y estado de la API), `--reset` (olvidar la contraseña del servidor y abrir la ventana; los datos quedan), `--desactivar` (solo lectura: la página ya no puede guardar).
 

@@ -123,6 +123,32 @@ export async function olvidarDispositivo(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- sesión
+// La «sesión» es la llave derivada de la contraseña. Vive en memoria mientras la
+// página está abierta y, si se pide, en IndexedDB (no exportable) para recordarla.
+let llaveMemoria: CryptoKey | null = null
+
+export async function llaveSesion(): Promise<CryptoKey | null> {
+  return llaveMemoria ?? (await llaveRecordada())
+}
+
+export async function estadoSesion(): Promise<{ activa: boolean; recordada: boolean }> {
+  const recordada = (await llaveRecordada()) !== null
+  return { activa: recordada || llaveMemoria !== null, recordada }
+}
+
+export async function cerrarSesion(): Promise<void> {
+  llaveMemoria = null
+  await olvidarDispositivo()
+}
+
+/** Copia cifrada con la llave de la sesión (sin volver a escribir la contraseña). */
+export async function copiaCifradaDeSesion(contenido: unknown) {
+  const llave = await llaveSesion()
+  if (!llave) throw new ErrorSeed('clave-incorrecta', 'Inicia sesión primero.')
+  return cifrarSeed(contenido, llave)
+}
+
 async function recordar(llave: CryptoKey) {
   try {
     await operar('readwrite', (s) => s.put(llave, ID_LLAVE))
@@ -156,6 +182,7 @@ export async function cargarConContrasena<R>(clave: string, recordarDispositivo:
   const base = await llaveBase(clave)
   const resultado = importar(await descifrarSeed(seed, base))
   marcarVersion(seed.creadoEn)
+  llaveMemoria = base
   if (recordarDispositivo) await recordar(base)
   return resultado
 }
@@ -182,7 +209,7 @@ export async function autocargar<R>(importar: Importar<R>): Promise<ResultadoAut
     return { estado: 'actualizado', resultado }
   } catch (e) {
     if (e instanceof ErrorSeed && e.motivo === 'clave-incorrecta') {
-      await olvidarDispositivo()
+      await cerrarSesion()
       return { estado: 'clave-cambiada' }
     }
     return { estado: 'sin-datos' }
@@ -203,7 +230,7 @@ async function enviar(base: CryptoKey, contenido: unknown) {
     token = await tokenEscritura(base)
   } catch {
     // Llave recordada con una versión anterior de la app (sin permiso para derivar el token).
-    await olvidarDispositivo()
+    await cerrarSesion()
     throw new ErrorSeed('clave-incorrecta', 'Vuelve a ingresar la contraseña en este dispositivo.')
   }
   let res: Response
@@ -249,6 +276,7 @@ export async function guardarEnServidor<R>(base: CryptoKey, obtenerContenido: ()
 export async function guardarConContrasena<R>(clave: string, recordarDispositivo: boolean, obtenerContenido: () => unknown, importar: Importar<R>) {
   const base = await llaveBase(clave)
   const r = await guardarEnServidor(base, obtenerContenido, importar)
+  llaveMemoria = base
   if (recordarDispositivo) await recordar(base)
   return r
 }

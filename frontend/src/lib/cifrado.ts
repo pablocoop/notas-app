@@ -54,7 +54,8 @@ function subtle(): SubtleCrypto {
  * la contraseña ni la llave; solo sirve para derivar claves de descifrado.
  */
 export async function llaveBase(clave: string): Promise<CryptoKey> {
-  return subtle().importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey', 'deriveBits'])
+  // NFC: «ñ» o «á» escritas con distintos teclados producen los mismos bytes.
+  return subtle().importKey('raw', new TextEncoder().encode(clave.normalize('NFC')), 'PBKDF2', false, ['deriveKey', 'deriveBits'])
 }
 
 const SAL_ESCRITURA = new TextEncoder().encode('notasdenotas:escritura:v1')

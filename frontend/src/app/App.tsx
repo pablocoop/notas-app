@@ -26,7 +26,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<ListaCursos />} />
             {/* Ruta fija para accesos directos (p. ej. en el celular): abre la carga de datos */}
-            <Route path="/sincronizar" element={<ListaCursos abrirCarga />} />
+            <Route path="/sincronizar" element={<ListaCursos abrirSesion />} />
             <Route path="/curso/nuevo" element={<EditorCurso />} />
             <Route path="/curso/:id" element={<DetalleCurso />} />
             <Route path="/curso/:id/editar" element={<EditorCurso />} />
@@ -35,7 +35,7 @@ export function App() {
         </main>
 
         <footer className="border-t border-linea py-4 text-xs text-tenue">
-          Tus cursos se guardan en este navegador. Para no perderlos, descarga una copia desde «Tus datos».
+          Tus cursos se guardan en este navegador. Para no perderlos, usa «Exportar».
         </footer>
       </div>
     </HashRouter>

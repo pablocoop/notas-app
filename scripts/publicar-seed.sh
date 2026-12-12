@@ -4,7 +4,7 @@
 #   https://users.dcc.uchile.cl/~<usuario>/<carpeta>/data/seed.enc.json
 #
 # La seed es una copia protegida con contraseña generada en la app
-# (Tus datos → Descargar una copia → «Proteger con contraseña»), cifrada en el
+# (Tus datos → Sesión → «Copia cifrada»), cifrada en el
 # navegador con AES-256-GCM y una clave derivada de la contraseña.
 # El archivo publicado es legible por cualquiera, pero sin la contraseña no revela nada.
 #
@@ -35,7 +35,7 @@ if [[ "$1" == "--borrar" ]]; then
   destino_datos
   paso "Borrando ${DIR_DATOS}/seed.enc.json"
   remoto "rm -f '${DIR_DATOS}/seed.enc.json'"
-  echo "Listo. «Cargar datos guardados» deja de aparecer en la página."
+  echo "Listo. La página ya no ofrecerá iniciar sesión con datos del servidor."
   exit 0
 fi
 
@@ -45,7 +45,7 @@ ARCHIVO="$1"
 # Salvaguardas: nunca publicar un respaldo en texto plano.
 if ! grep -q '"tipo"[[:space:]]*:[[:space:]]*"seed-cifrada"' "${ARCHIVO}"; then
   echo "El archivo no es una copia protegida con contraseña de NotasDeNotas." >&2
-  echo "Genérala en la app: Tus datos → Descargar una copia → «Proteger con contraseña»." >&2
+  echo "Genérala en la app: Tus datos → Sesión → «Copia cifrada»." >&2
   exit 1
 fi
 if grep -q '"cursos"' "${ARCHIVO}"; then
@@ -67,5 +67,5 @@ rsync -pvz --chmod=F644 -e "ssh ${SSH_OPTS[*]}" "${ARCHIVO}" "${REMOTE}:${DIR_DA
 
 paso "Listo"
 verificar_url "${URL}data/seed.enc.json"
-echo "En cualquier equipo: abre ${URL}#/sincronizar e ingresa la contraseña de la copia."
+echo "En cualquier equipo: abre ${URL}#/sincronizar e inicia sesión con la contraseña de la copia."
 echo "Los dispositivos recordados la cargarán solos la próxima vez que abran la página."

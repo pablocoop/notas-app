@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { CloudUpload, LoaderCircle } from 'lucide-react'
 import { useCursos, type ResultadoImportacion } from '../../store/cursos'
 import { ErrorSeed, LARGO_MINIMO_CLAVE } from '../../lib/cifrado'
-import { guardarConContrasena, guardarEnServidor, llaveRecordada, type ResultadoGuardado } from '../../lib/sincronizacion'
+import { guardarConContrasena, guardarEnServidor, llaveSesion, type ResultadoGuardado } from '../../lib/sincronizacion'
 import { textoImportacion } from '../../lib/respaldo'
 
 type Aviso = (tipo: 'ok' | 'error', texto: string) => void
@@ -23,8 +23,8 @@ export function BotonGuardarServidor({ onAviso, onOlvidado, className = 'btn-sec
   const guardar = async () => {
     setGuardando(true)
     try {
-      const llave = await llaveRecordada()
-      if (!llave) throw new ErrorSeed('clave-incorrecta', 'Este dispositivo ya no está recordado. Carga los datos con la contraseña.')
+      const llave = await llaveSesion()
+      if (!llave) throw new ErrorSeed('clave-incorrecta', 'La sesión se cerró. Vuelve a iniciar sesión.')
       onAviso('ok', mensajeGuardado(await guardarEnServidor(llave, exportar, (d) => importar(d, 'mas-reciente'))))
     } catch (e) {
       onAviso('error', mensajeError(e))
@@ -108,7 +108,7 @@ export function ConfigurarServidor({ onAviso, onListo }: { onAviso: Aviso; onLis
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={recordar} onChange={(e) => setRecordar(e.target.checked)} className="size-4 accent-tinta" />
-        Recordar en este dispositivo
+        Mantener la sesión en este dispositivo
       </label>
       <button type="submit" disabled={!valida || guardando} className="btn-pri">
         {guardando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <CloudUpload className="size-4" aria-hidden />}

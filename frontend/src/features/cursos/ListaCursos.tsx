@@ -1,40 +1,34 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, CloudDownload, Plus } from 'lucide-react'
+import { BookOpen, LogIn, Plus, Upload } from 'lucide-react'
 import { useCursos } from '../../store/cursos'
 import { CLASES_TONO, estadoCurso, textoCorto, tonoDe } from '../../lib/estado'
 import { fmtNota, fmtPct } from '../../lib/formato'
 import { cursoEjemplo } from '../../lib/plantillas'
 import type { Curso } from '../../types/curso'
-import { CargarSeed } from '../respaldo/CargarSeed'
-import { PanelRespaldo } from '../respaldo/PanelRespaldo'
-import { textoImportacion } from '../../lib/respaldo'
-import { dispositivoRecordado, estadoServidor, type EstadoServidor } from '../../lib/sincronizacion'
-import { BotonGuardarServidor } from '../respaldo/GuardarServidor'
+import { estadoServidor, estadoSesion, type EstadoServidor } from '../../lib/sincronizacion'
+import { PanelDatos } from '../respaldo/PanelDatos'
+import { useImportarExportar } from '../respaldo/useImportarExportar'
 
 const SIN_SERVIDOR: EstadoServidor = { api: false, hayDatos: false, escritura: false, configurable: false }
 
-/** abrirCarga: la ruta fija #/sincronizar abre directamente «Cargar datos guardados». */
-export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
+/** abrirSesion: la ruta fija #/sincronizar abre «Tus datos» con la contraseña lista. */
+export function ListaCursos({ abrirSesion = false }: { abrirSesion?: boolean }) {
   const cursos = useCursos((s) => s.cursos)
   const guardarCurso = useCursos((s) => s.guardarCurso)
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
-  const [cargandoSeed, setCargandoSeed] = useState(abrirCarga)
-  // «Cargar» solo aparece si hay datos en el servidor; «Guardar», solo en dispositivos recordados.
+  const avisar = (tipo: 'ok' | 'error', texto: string) => setAviso({ tipo, texto })
+  const { botones, panel, elegirArchivo } = useImportarExportar(avisar)
+
   const [servidor, setServidor] = useState<EstadoServidor>(SIN_SERVIDOR)
-  const [recordado, setRecordado] = useState(false)
+  const [sesion, setSesion] = useState({ activa: false, recordada: false })
+  // Contador: cada clic en «Iniciar sesión» vuelve a abrir y enfocar la sección.
+  const [pedirSesion, setPedirSesion] = useState(abrirSesion ? 1 : 0)
   const refrescar = () => {
     void estadoServidor().then(setServidor)
-    void dispositivoRecordado().then(setRecordado)
+    void estadoSesion().then(setSesion)
   }
   useEffect(refrescar, [])
-  const hayServidor = abrirCarga || servidor.hayDatos
-
-  const avisar = (tipo: 'ok' | 'error', texto: string) => setAviso({ tipo, texto })
-  const abrirSeed = () => {
-    setAviso(null)
-    setCargandoSeed(true)
-  }
 
   return (
     <section>
@@ -44,28 +38,14 @@ export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
           <p className="text-sm text-tenue">Registra cómo se evalúa cada curso y estima lo que necesitas.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {hayServidor && (
-            <button onClick={abrirSeed} className="btn-sec">
-              <CloudDownload className="size-4" aria-hidden /> Cargar datos guardados
-            </button>
-          )}
-          {servidor.escritura && recordado && cursos.length > 0 && <BotonGuardarServidor onAviso={avisar} onOlvidado={refrescar} />}
+          {botones}
           <Link to="/curso/nuevo" className="btn-pri">
             <Plus className="size-4" aria-hidden /> Nuevo curso
           </Link>
         </div>
       </div>
 
-      {cargandoSeed && (
-        <CargarSeed
-          onCerrar={() => setCargandoSeed(false)}
-          onListo={(r, recordadoAhora) => {
-            setCargandoSeed(false)
-            refrescar()
-            avisar('ok', textoImportacion(r) + (recordadoAhora ? ' Este dispositivo cargará automáticamente las versiones nuevas.' : ''))
-          }}
-        />
-      )}
+      {panel}
 
       {aviso && (
         <p role="status" className={`mb-4 rounded-lg border px-3 py-2 text-sm ${aviso.tipo === 'ok' ? CLASES_TONO.ok : CLASES_TONO.mal}`}>
@@ -77,16 +57,17 @@ export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
         <div className="rounded-2xl border border-dashed border-linea bg-white/60 p-10 text-center">
           <BookOpen className="mx-auto size-10 text-tenue" aria-hidden />
           <p className="mt-3 text-lg font-medium">Aún no tienes cursos en este navegador</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-tenue">
-            Crea un curso con sus componentes y ponderaciones, carga una copia guardada o prueba con un ejemplo.
-          </p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-tenue">Crea un curso con sus componentes y ponderaciones, importa una copia o prueba con un ejemplo.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <Link to="/curso/nuevo" className="btn-pri">
               <Plus className="size-4" aria-hidden /> Nuevo curso
             </Link>
-            {hayServidor && (
-              <button onClick={abrirSeed} className="btn-sec">
-                <CloudDownload className="size-4" aria-hidden /> Cargar datos guardados
+            <button onClick={elegirArchivo} className="btn-sec">
+              <Upload className="size-4" aria-hidden /> Importar
+            </button>
+            {servidor.hayDatos && !sesion.activa && (
+              <button onClick={() => setPedirSesion((v) => v + 1)} className="btn-sec">
+                <LogIn className="size-4" aria-hidden /> Iniciar sesión
               </button>
             )}
             <button onClick={() => guardarCurso(cursoEjemplo())} className="btn-sec">
@@ -104,7 +85,7 @@ export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
         </ul>
       )}
 
-      <PanelRespaldo onAviso={avisar} servidor={servidor} recordado={recordado} onCambioDispositivo={refrescar} />
+      <PanelDatos servidor={servidor} sesion={sesion} abrirSesion={pedirSesion} onAviso={avisar} onCambioSesion={refrescar} />
     </section>
   )
 }

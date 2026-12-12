@@ -18,7 +18,7 @@ export function Autocarga() {
     void autocargar((d) => importar(d, 'mas-reciente')).then((r) => {
       if (!vigente) return
       if (r.estado === 'actualizado') setAviso({ tipo: 'ok', texto: `Datos actualizados desde el servidor. ${textoImportacion(r.resultado)}` })
-      if (r.estado === 'clave-cambiada') setAviso({ tipo: 'pedir', texto: 'Los datos del servidor cambiaron de contraseña. Ingrésala de nuevo para seguir cargándolos.' })
+      if (r.estado === 'clave-cambiada') setAviso({ tipo: 'pedir', texto: 'La contraseña de los datos del servidor cambió. Vuelve a iniciar sesión para seguir cargándolos.' })
     })
     return () => {
       vigente = false
@@ -34,7 +34,7 @@ export function Autocarga() {
           {aviso.texto}{' '}
           {aviso.tipo === 'pedir' && (
             <Link to="/sincronizar" className="font-medium text-acento underline" onClick={() => setAviso(null)}>
-              Ingresar contraseña
+              Iniciar sesión
             </Link>
           )}
         </span>

@@ -3,7 +3,7 @@
 #
 # Crea ~/notas-datos (fuera de public_www, no se sirve por web) y le da permiso
 # SOLO al usuario www-data mediante ACL. Luego abre una ventana de 30 minutos
-# para fijar la contraseña desde la página: Tus datos → Servidor.
+# para fijar la contraseña desde la página: Tus datos → Sesión.
 #
 # Uso:
 #   ./scripts/configurar-escritura.sh               # habilita y abre la ventana
@@ -100,8 +100,10 @@ case "${resultado}" in
   *VENTANA_ABIERTA*)
     paso "Listo: tienes 30 minutos para fijar la contraseña"
     echo "1. Abre ${URL} en este computador."
-    echo "2. Tus datos → Servidor → elige la contraseña (mín. 12 caracteres) → «Guardar en el servidor»."
-    echo "3. En el celular: ${URL}#/sincronizar → contraseña → «Recordar en este dispositivo»."
+    echo "2. Tus datos → Sesión:"
+    echo "   - si ya publicaste una copia cifrada: «Iniciar sesión» con su contraseña → «Guardar en el servidor»;"
+    echo "   - si no: elige la contraseña (mín. 12 caracteres) → «Guardar en el servidor»."
+    echo "3. En el celular: ${URL}#/sincronizar → contraseña → «Mantener la sesión en este dispositivo»."
     ;;
   *YA_CONFIGURADO*)
     paso "Ya estaba habilitado"
