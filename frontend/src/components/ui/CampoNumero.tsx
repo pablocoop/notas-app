@@ -10,7 +10,8 @@ interface Props {
   min?: number
 }
 
-const aTexto = (v: number) => String(v).replace('.', ',')
+// Muestra hasta 2 decimales (33,33) aunque el valor guardado sea exacto (100/3).
+const aTexto = (v: number) => String(Number(v.toFixed(2))).replace('.', ',')
 
 /** Campo numérico que acepta coma decimal; solo propaga valores válidos. */
 export function CampoNumero({ valor, onCambio, etiqueta, sufijo, className = '', min = 0 }: Props) {
@@ -19,7 +20,8 @@ export function CampoNumero({ valor, onCambio, etiqueta, sufijo, className = '',
   const [previo, setPrevio] = useState(valor)
   if (previo !== valor) {
     setPrevio(valor)
-    if (parseNumero(texto) !== valor) setTexto(aTexto(valor))
+    const actual = parseNumero(texto)
+    if (actual === null || Number.isNaN(actual) || Math.abs(actual - valor) > 0.005) setTexto(aTexto(valor))
   }
 
   const n = parseNumero(texto)

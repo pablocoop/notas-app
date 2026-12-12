@@ -1,37 +1,25 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, Download, Plus, Upload } from 'lucide-react'
+import { BookOpen, KeyRound, Plus } from 'lucide-react'
 import { useCursos } from '../../store/cursos'
 import { CLASES_TONO, estadoCurso, textoCorto, tonoDe } from '../../lib/estado'
 import { fmtNota, fmtPct } from '../../lib/formato'
 import { cursoEjemplo } from '../../lib/plantillas'
 import type { Curso } from '../../types/curso'
+import { CargarSeed } from '../respaldo/CargarSeed'
+import { PanelRespaldo } from '../respaldo/PanelRespaldo'
+import { textoImportacion } from '../../lib/respaldo'
 
 export function ListaCursos() {
   const cursos = useCursos((s) => s.cursos)
   const guardarCurso = useCursos((s) => s.guardarCurso)
-  const exportar = useCursos((s) => s.exportar)
-  const importar = useCursos((s) => s.importar)
-  const archivo = useRef<HTMLInputElement>(null)
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
+  const [cargandoSeed, setCargandoSeed] = useState(false)
 
-  const descargar = () => {
-    const blob = new Blob([JSON.stringify(exportar(), null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `notasdenotas-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  const cargar = async (f: File) => {
-    try {
-      const { importados } = importar(JSON.parse(await f.text()))
-      setAviso({ tipo: 'ok', texto: `Se importaron ${importados} curso(s).` })
-    } catch {
-      setAviso({ tipo: 'error', texto: 'El archivo no es un respaldo válido de NotasDeNotas.' })
-    }
+  const avisar = (tipo: 'ok' | 'error', texto: string) => setAviso({ tipo, texto })
+  const abrirSeed = () => {
+    setAviso(null)
+    setCargandoSeed(true)
   }
 
   return (
@@ -42,28 +30,24 @@ export function ListaCursos() {
           <p className="text-sm text-tenue">Registra cómo se evalúa cada curso y estima lo que necesitas.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={descargar} disabled={cursos.length === 0} className="btn-sec">
-            <Download className="size-4" aria-hidden /> Exportar
+          <button onClick={abrirSeed} className="btn-sec">
+            <KeyRound className="size-4" aria-hidden /> Cargar mis cursos
           </button>
-          <button onClick={() => archivo.current?.click()} className="btn-sec">
-            <Upload className="size-4" aria-hidden /> Importar
-          </button>
-          <input
-            ref={archivo}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) void cargar(f)
-              e.target.value = ''
-            }}
-          />
           <Link to="/curso/nuevo" className="btn-pri">
             <Plus className="size-4" aria-hidden /> Nuevo curso
           </Link>
         </div>
       </div>
+
+      {cargandoSeed && (
+        <CargarSeed
+          onCerrar={() => setCargandoSeed(false)}
+          onListo={(r) => {
+            setCargandoSeed(false)
+            avisar('ok', textoImportacion(r))
+          }}
+        />
+      )}
 
       {aviso && (
         <p role="status" className={`mb-4 rounded-lg border px-3 py-2 text-sm ${aviso.tipo === 'ok' ? CLASES_TONO.ok : CLASES_TONO.mal}`}>
@@ -74,17 +58,20 @@ export function ListaCursos() {
       {cursos.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-linea bg-white/60 p-10 text-center">
           <BookOpen className="mx-auto size-10 text-tenue" aria-hidden />
-          <p className="mt-3 text-lg font-medium">Aún no tienes cursos</p>
+          <p className="mt-3 text-lg font-medium">Aún no tienes cursos en este navegador</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-tenue">
-            Crea un curso con sus componentes y ponderaciones, o carga un ejemplo para ver cómo funciona el simulador.
+            Carga tus cursos con tu contraseña, crea uno nuevo con sus componentes y ponderaciones, o prueba con un ejemplo.
           </p>
-          <div className="mt-5 flex justify-center gap-2">
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button onClick={abrirSeed} className="btn-pri">
+              <KeyRound className="size-4" aria-hidden /> Cargar mis cursos
+            </button>
+            <Link to="/curso/nuevo" className="btn-sec">
+              <Plus className="size-4" aria-hidden /> Nuevo curso
+            </Link>
             <button onClick={() => guardarCurso(cursoEjemplo())} className="btn-sec">
               Cargar ejemplo
             </button>
-            <Link to="/curso/nuevo" className="btn-pri">
-              <Plus className="size-4" aria-hidden /> Nuevo curso
-            </Link>
           </div>
         </div>
       ) : (
@@ -96,6 +83,8 @@ export function ListaCursos() {
           ))}
         </ul>
       )}
+
+      <PanelRespaldo onAviso={avisar} />
     </section>
   )
 }
@@ -118,9 +107,7 @@ function TarjetaCurso({ curso }: { curso: Curso }) {
             {curso.componentes.length} componentes · {nEval} evaluaciones
           </p>
         </div>
-        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${CLASES_TONO[tono]}`}>
-          {textoCorto(estimacion, curso)}
-        </span>
+        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${CLASES_TONO[tono]}`}>{textoCorto(estimacion, curso)}</span>
       </div>
       <div className="mt-4 flex items-end justify-between">
         <div>

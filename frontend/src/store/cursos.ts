@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { respaldoSchema, type Curso, type Respaldo } from '../types/curso'
+import { VERSION_DATOS, pesosAPorcentaje, respaldoSchema, type Curso, type Respaldo } from '../types/curso'
 
 // Persistencia local: el servidor del DCC solo sirve archivos estáticos,
 // así que en este MVP los datos viven en el navegador (localStorage).
@@ -24,8 +24,21 @@ interface EstadoCursos {
   limpiarBloqueos: (cursoId: string) => void
   setConsiderarRedondeo: (cursoId: string, valor: boolean) => void
 
+  borrarTodo: () => void
+
   exportar: () => Respaldo
-  importar: (datos: unknown) => { importados: number }
+  /**
+   * Importa un respaldo. 'reemplazar': los cursos del respaldo pisan a los locales con el mismo id.
+   * 'mas-reciente': se conserva la versión editada más recientemente (usado por la seed).
+   */
+  importar: (datos: unknown, estrategia?: EstrategiaImportacion) => ResultadoImportacion
+}
+
+export type EstrategiaImportacion = 'reemplazar' | 'mas-reciente'
+export interface ResultadoImportacion {
+  nuevos: number
+  actualizados: number
+  conservados: number
 }
 
 const SIM_DEFECTO: Simulacion = { bloqueos: {}, considerarRedondeo: true }
@@ -102,23 +115,41 @@ export const useCursos = create<EstadoCursos>()(
 
         setConsiderarRedondeo: (cursoId, valor) => actualizarSim(cursoId, (sim) => ({ ...sim, considerarRedondeo: valor })),
 
-        exportar: () => ({ app: 'notasdenotas', version: 1, exportadoEn: ahora(), cursos: get().cursos }),
+        borrarTodo: () => set({ cursos: [], simulaciones: {} }),
 
-        importar: (datos) => {
+        exportar: () => ({ app: 'notasdenotas', version: VERSION_DATOS, exportadoEn: ahora(), cursos: get().cursos }),
+
+        importar: (datos, estrategia = 'reemplazar') => {
           const respaldo = respaldoSchema.parse(datos)
+          const entrantes = respaldo.version === 1 ? respaldo.cursos.map(pesosAPorcentaje) : respaldo.cursos
+          const resultado: ResultadoImportacion = { nuevos: 0, actualizados: 0, conservados: 0 }
           set((s) => {
             const porId = new Map(s.cursos.map((c) => [c.id, c]))
-            respaldo.cursos.forEach((c) => porId.set(c.id, c))
+            for (const c of entrantes) {
+              const local = porId.get(c.id)
+              if (!local) resultado.nuevos++
+              else if (estrategia === 'mas-reciente' && local.actualizadoEn > c.actualizadoEn) {
+                resultado.conservados++
+                continue
+              } else resultado.actualizados++
+              porId.set(c.id, c)
+            }
             return { cursos: [...porId.values()] }
           })
-          return { importados: respaldo.cursos.length }
+          return resultado
         },
       }
     },
     {
       name: 'notasdenotas:v1',
-      version: 1,
+      version: VERSION_DATOS,
       storage: createJSONStorage(() => localStorage),
+      // v1 → v2: pesos de evaluación relativos (1, 1, 1) pasan a % del componente.
+      migrate: (persistido, version) => {
+        const estado = persistido as Pick<EstadoCursos, 'cursos' | 'simulaciones'>
+        if (version < 2) return { ...estado, cursos: (estado.cursos ?? []).map(pesosAPorcentaje) }
+        return estado
+      },
       partialize: (s) => ({ cursos: s.cursos, simulaciones: s.simulaciones }),
     },
   ),

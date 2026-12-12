@@ -3,11 +3,12 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { resumir } from '@notas/shared'
 import { useCursos } from '../../store/cursos'
-import { cursoANodo, cursoSchema, type Componente, type Curso } from '../../types/curso'
+import { cursoANodo, cursoSchema, esRepartoIgual, repartirIgual, type Componente, type Curso, type Evaluacion } from '../../types/curso'
 import { PRESETS_ESCALA, presetDe } from '../../lib/escalas'
-import { fmtNota, fmtPct, nuevoId } from '../../lib/formato'
+import { fmtPct, nuevoId } from '../../lib/formato'
 import { PLANTILLAS, cursoVacio } from '../../lib/plantillas'
 import { CampoNumero } from '../../components/ui/CampoNumero'
+import { NotaInput } from '../../components/ui/NotaInput'
 
 export function EditorCurso() {
   const { id } = useParams()
@@ -40,7 +41,7 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
       if (c.evaluaciones.length === 0) errs.push(`«${c.nombre || 'Sin nombre'}» no tiene evaluaciones.`)
       if (c.peso <= 0) errs.push(`«${c.nombre || 'Sin nombre'}» debe pesar más de 0 %.`)
       c.evaluaciones.forEach((ev) => {
-        if (ev.peso <= 0) errs.push(`«${ev.nombre || 'Sin nombre'}» debe tener peso mayor que 0.`)
+        if (ev.peso <= 0) errs.push(`«${ev.nombre || 'Sin nombre'}» debe pesar más de 0 %.`)
         if (ev.nota !== null && (ev.nota < e.min || ev.nota > e.max))
           errs.push(`La nota de «${ev.nombre}» (${ev.nota}) queda fuera de la nueva escala.`)
       })
@@ -124,13 +125,13 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
         <div>
           <h2 className="text-lg font-semibold">Componentes y ponderaciones</h2>
           <p className="text-sm text-tenue">
-            Cada componente pesa un % de la nota final. Dentro de un componente, el peso de cada evaluación es relativo (1 y 1 = mitad y mitad).
+            Cada componente pesa un % de la nota final, y cada evaluación un % de su componente (por defecto, partes iguales). Si ya rendiste alguna, escribe su nota; deja el campo vacío si está pendiente.
           </p>
         </div>
         {esNuevo && (
           <select
             aria-label="Usar plantilla"
-            className="campo w-auto"
+            className="campo w-full sm:w-auto"
             value=""
             onChange={(ev) => {
               const p = PLANTILLAS.find((x) => x.id === ev.target.value)
@@ -153,87 +154,114 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
       </p>
 
       <div className="mt-4 space-y-3">
-        {curso.componentes.map((c) => (
-          <div key={c.id} className="rounded-xl border border-linea bg-white">
-            <div className="flex items-center gap-2 border-b border-linea bg-papel/60 p-3">
-              <input
-                className="campo font-medium"
-                aria-label="Nombre del componente"
-                value={c.nombre}
-                placeholder="Componente"
-                onChange={(ev) => setComp(c.id, (x) => ({ ...x, nombre: ev.target.value }))}
-              />
-              <CampoNumero className="w-28 shrink-0" valor={c.peso} sufijo="%" etiqueta={`Peso de ${c.nombre}`} onCambio={(v) => setComp(c.id, (x) => ({ ...x, peso: v }))} />
-              <button
-                className="btn-icono shrink-0"
-                aria-label={`Quitar ${c.nombre}`}
-                onClick={() => set({ componentes: curso.componentes.filter((x) => x.id !== c.id) })}
-              >
-                <Trash2 className="size-4" />
-              </button>
-            </div>
-            <ul className="divide-y divide-linea">
-              {c.evaluaciones.map((ev) => (
-                <li key={ev.id} className="flex items-center gap-2 px-3 py-2">
-                  <input
-                    className="campo"
-                    aria-label="Nombre de la evaluación"
-                    value={ev.nombre}
-                    placeholder="Evaluación"
-                    onChange={(x) =>
-                      setComp(c.id, (comp) => ({
-                        ...comp,
-                        evaluaciones: comp.evaluaciones.map((y) => (y.id === ev.id ? { ...y, nombre: x.target.value } : y)),
-                      }))
-                    }
-                  />
-                  <CampoNumero
-                    className="w-20 shrink-0"
-                    valor={ev.peso}
-                    etiqueta={`Peso relativo de ${ev.nombre}`}
-                    onCambio={(v) =>
-                      setComp(c.id, (comp) => ({
-                        ...comp,
-                        evaluaciones: comp.evaluaciones.map((y) => (y.id === ev.id ? { ...y, peso: v } : y)),
-                      }))
-                    }
-                  />
-                  <span className="tabular w-24 shrink-0 text-right text-xs text-tenue" title="Peso efectivo en la nota final">
-                    = {fmtPct(resumen.pesosEfectivos[ev.id] ?? 0, 1)}
-                    {ev.nota !== null && <span className="block">nota {fmtNota(ev.nota, e)}</span>}
+        {curso.componentes.map((c) => {
+          const sumaEv = c.evaluaciones.reduce((a, x) => a + x.peso, 0)
+          const sumaEvOk = Math.abs(sumaEv - 100) <= 0.01
+          const setEvs = (fn: (evs: Evaluacion[]) => Evaluacion[]) => setComp(c.id, (comp) => ({ ...comp, evaluaciones: fn(comp.evaluaciones) }))
+          const setEv = (evId: string, parcial: Partial<Evaluacion>) => setEvs((evs) => evs.map((y) => (y.id === evId ? { ...y, ...parcial } : y)))
+          return (
+            <div key={c.id} className="rounded-xl border border-linea bg-white">
+              <div className="flex items-center gap-2 border-b border-linea bg-papel/60 p-3">
+                <input
+                  className="campo font-medium"
+                  aria-label="Nombre del componente"
+                  value={c.nombre}
+                  placeholder="Componente"
+                  onChange={(ev) => setComp(c.id, (x) => ({ ...x, nombre: ev.target.value }))}
+                />
+                <CampoNumero className="w-28 shrink-0" valor={c.peso} sufijo="%" etiqueta={`Peso de ${c.nombre} en la nota final`} onCambio={(v) => setComp(c.id, (x) => ({ ...x, peso: v }))} />
+                <button
+                  className="btn-icono shrink-0"
+                  aria-label={`Quitar ${c.nombre}`}
+                  onClick={() => set({ componentes: curso.componentes.filter((x) => x.id !== c.id) })}
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+
+              {c.evaluaciones.length > 0 && (
+                <div className="hidden gap-2 px-3 pt-2 text-[11px] font-medium uppercase tracking-wide text-tenue sm:flex">
+                  <span className="flex-1">Evaluación</span>
+                  <span className="w-24 text-right" title="Porcentaje dentro del componente">% del comp.</span>
+                  <span className="w-20 text-right">Nota</span>
+                  <span className="w-20 text-right">En la final</span>
+                  <span className="w-8" />
+                </div>
+              )}
+              <ul className="divide-y divide-linea">
+                {c.evaluaciones.map((ev) => (
+                  <li key={ev.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                    <input
+                      className="campo min-w-0 flex-1 basis-full sm:basis-0"
+                      aria-label="Nombre de la evaluación"
+                      value={ev.nombre}
+                      placeholder="Evaluación"
+                      onChange={(x) => setEv(ev.id, { nombre: x.target.value })}
+                    />
+                    <CampoNumero
+                      className="w-24 shrink-0"
+                      valor={ev.peso}
+                      sufijo="%"
+                      etiqueta={`Porcentaje de ${ev.nombre} dentro de ${c.nombre}`}
+                      onCambio={(v) => setEv(ev.id, { peso: v })}
+                    />
+                    <NotaInput
+                      className="shrink-0"
+                      valor={ev.nota}
+                      escala={e}
+                      etiqueta={`Nota de ${ev.nombre} (opcional)`}
+                      placeholder="nota"
+                      onCambio={(n) => setEv(ev.id, { nota: n })}
+                    />
+                    <span className="tabular shrink-0 text-right text-xs text-tenue sm:w-20" title="Peso efectivo en la nota final">
+                      = {fmtPct(resumen.pesosEfectivos[ev.id] ?? 0, 1)}
+                      <span className="sm:hidden"> de la final</span>
+                    </span>
+                    <button
+                      className="btn-icono ml-auto shrink-0 sm:ml-0"
+                      aria-label={`Quitar ${ev.nombre}`}
+                      onClick={() => setEvs((evs) => (esRepartoIgual(evs) ? repartirIgual(evs.filter((y) => y.id !== ev.id)) : evs.filter((y) => y.id !== ev.id)))}
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <button
+                  className="inline-flex items-center gap-1 text-sm font-medium text-acento hover:underline"
+                  onClick={() =>
+                    setEvs((evs) => {
+                      const nueva: Evaluacion = { id: nuevoId(), nombre: `${c.nombre.slice(0, 1) || 'E'}${evs.length + 1}`, peso: 100 / (evs.length + 1), nota: null }
+                      // Si estaban en partes iguales, se mantiene el reparto igual.
+                      return esRepartoIgual(evs) ? repartirIgual([...evs, nueva]) : [...evs, nueva]
+                    })
+                  }
+                >
+                  <Plus className="size-4" aria-hidden /> Evaluación
+                </button>
+                {c.evaluaciones.length > 0 && (
+                  <span className={`inline-flex items-center gap-2 text-xs ${sumaEvOk ? 'text-tenue' : 'font-medium text-meta'}`}>
+                    {!sumaEvOk && <TriangleAlert className="size-3.5" aria-hidden />}
+                    Suma: {Number(sumaEv.toFixed(2)).toLocaleString('es-CL')} %
+                    {!sumaEvOk && (
+                      <button className="rounded border border-meta/40 px-1.5 py-0.5 font-medium hover:bg-meta-suave" onClick={() => setEvs(repartirIgual)}>
+                        Repartir igual
+                      </button>
+                    )}
                   </span>
-                  <button
-                    className="btn-icono shrink-0"
-                    aria-label={`Quitar ${ev.nombre}`}
-                    onClick={() => setComp(c.id, (comp) => ({ ...comp, evaluaciones: comp.evaluaciones.filter((y) => y.id !== ev.id) }))}
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="px-3 py-2">
-              <button
-                className="inline-flex items-center gap-1 text-sm font-medium text-acento hover:underline"
-                onClick={() =>
-                  setComp(c.id, (comp) => ({
-                    ...comp,
-                    evaluaciones: [...comp.evaluaciones, { id: nuevoId(), nombre: `${comp.nombre.slice(0, 1) || 'E'}${comp.evaluaciones.length + 1}`, peso: 1, nota: null }],
-                  }))
-                }
-              >
-                <Plus className="size-4" aria-hidden /> Evaluación
-              </button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
         <button
           className="btn-sec w-full justify-center border-dashed"
           onClick={() =>
             set({
               componentes: [
                 ...curso.componentes,
-                { id: nuevoId(), nombre: '', peso: Math.max(0, 100 - suma), evaluaciones: [{ id: nuevoId(), nombre: 'E1', peso: 1, nota: null }] },
+                { id: nuevoId(), nombre: '', peso: Math.max(0, 100 - suma), evaluaciones: [{ id: nuevoId(), nombre: 'E1', peso: 100, nota: null }] },
               ],
             })
           }

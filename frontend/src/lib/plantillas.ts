@@ -6,7 +6,7 @@ const evs = (prefijo: string, n: number, notas: (number | null)[] = []) =>
   Array.from({ length: n }, (_, i) => ({
     id: nuevoId(),
     nombre: n === 1 ? prefijo : `${prefijo} ${i + 1}`,
-    peso: 1,
+    peso: 100 / n,
     nota: notas[i] ?? null,
   }))
 
