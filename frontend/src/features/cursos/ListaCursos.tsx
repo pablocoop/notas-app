@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, KeyRound, Plus } from 'lucide-react'
+import { BookOpen, CloudDownload, Plus } from 'lucide-react'
 import { useCursos } from '../../store/cursos'
 import { CLASES_TONO, estadoCurso, textoCorto, tonoDe } from '../../lib/estado'
 import { fmtNota, fmtPct } from '../../lib/formato'
@@ -9,12 +9,19 @@ import type { Curso } from '../../types/curso'
 import { CargarSeed } from '../respaldo/CargarSeed'
 import { PanelRespaldo } from '../respaldo/PanelRespaldo'
 import { textoImportacion } from '../../lib/respaldo'
+import { hayDatosPublicados } from '../../lib/cifrado'
 
-export function ListaCursos() {
+/** abrirCarga: la ruta fija #/sincronizar abre directamente «Cargar datos guardados». */
+export function ListaCursos({ abrirCarga = false }: { abrirCarga?: boolean }) {
   const cursos = useCursos((s) => s.cursos)
   const guardarCurso = useCursos((s) => s.guardarCurso)
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
-  const [cargandoSeed, setCargandoSeed] = useState(false)
+  const [cargandoSeed, setCargandoSeed] = useState(abrirCarga)
+  // El botón solo aparece si hay datos publicados en el servidor.
+  const [hayServidor, setHayServidor] = useState(abrirCarga)
+  useEffect(() => {
+    void hayDatosPublicados().then((hay) => setHayServidor((v) => v || hay))
+  }, [])
 
   const avisar = (tipo: 'ok' | 'error', texto: string) => setAviso({ tipo, texto })
   const abrirSeed = () => {
@@ -30,9 +37,11 @@ export function ListaCursos() {
           <p className="text-sm text-tenue">Registra cómo se evalúa cada curso y estima lo que necesitas.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button onClick={abrirSeed} className="btn-sec">
-            <KeyRound className="size-4" aria-hidden /> Cargar mis cursos
-          </button>
+          {hayServidor && (
+            <button onClick={abrirSeed} className="btn-sec">
+              <CloudDownload className="size-4" aria-hidden /> Cargar datos guardados
+            </button>
+          )}
           <Link to="/curso/nuevo" className="btn-pri">
             <Plus className="size-4" aria-hidden /> Nuevo curso
           </Link>
@@ -42,9 +51,9 @@ export function ListaCursos() {
       {cargandoSeed && (
         <CargarSeed
           onCerrar={() => setCargandoSeed(false)}
-          onListo={(r) => {
+          onListo={(r, recordado) => {
             setCargandoSeed(false)
-            avisar('ok', textoImportacion(r))
+            avisar('ok', textoImportacion(r) + (recordado ? ' Este dispositivo cargará automáticamente las versiones nuevas.' : ''))
           }}
         />
       )}
@@ -60,15 +69,17 @@ export function ListaCursos() {
           <BookOpen className="mx-auto size-10 text-tenue" aria-hidden />
           <p className="mt-3 text-lg font-medium">Aún no tienes cursos en este navegador</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-tenue">
-            Carga tus cursos con tu contraseña, crea uno nuevo con sus componentes y ponderaciones, o prueba con un ejemplo.
+            Crea un curso con sus componentes y ponderaciones, carga una copia guardada o prueba con un ejemplo.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            <button onClick={abrirSeed} className="btn-pri">
-              <KeyRound className="size-4" aria-hidden /> Cargar mis cursos
-            </button>
-            <Link to="/curso/nuevo" className="btn-sec">
+            <Link to="/curso/nuevo" className="btn-pri">
               <Plus className="size-4" aria-hidden /> Nuevo curso
             </Link>
+            {hayServidor && (
+              <button onClick={abrirSeed} className="btn-sec">
+                <CloudDownload className="size-4" aria-hidden /> Cargar datos guardados
+              </button>
+            )}
             <button onClick={() => guardarCurso(cursoEjemplo())} className="btn-sec">
               Cargar ejemplo
             </button>

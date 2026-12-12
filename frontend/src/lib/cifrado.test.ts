@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ErrorSeed, cifrarSeed, descifrarSeed, esSeedCifrada } from './cifrado'
+import { ErrorSeed, cifrarSeed, descifrarSeed, esSeedCifrada, llaveBase } from './cifrado'
 import { pesosAPorcentaje } from '../types/curso'
 
 // En los tests se usan pocas iteraciones para que sean rápidos; la app usa 600.000.
@@ -27,6 +27,16 @@ describe('seed cifrada', () => {
     const err = await descifrarSeed(seed, 'otra cosa').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ErrorSeed)
     expect((err as ErrorSeed).motivo).toBe('clave-incorrecta')
+  })
+
+  it('la llave recordada (no exportable) abre versiones nuevas con otra sal', async () => {
+    const base = await llaveBase('una frase larga y secreta')
+    expect(base.extractable).toBe(false)
+    const v1 = await cifrarSeed(contenido, 'una frase larga y secreta', 100_000)
+    const v2 = await cifrarSeed({ ...contenido, version: 3 }, 'una frase larga y secreta', 100_000)
+    await expect(descifrarSeed(v1, base)).resolves.toEqual(contenido)
+    await expect(descifrarSeed(v2, base)).resolves.toMatchObject({ version: 3 })
+    await expect(descifrarSeed(v2, await llaveBase('otra'))).rejects.toMatchObject({ motivo: 'clave-incorrecta' })
   })
 
   it('cada cifrado usa sal e IV distintos', async () => {

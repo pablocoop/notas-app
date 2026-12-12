@@ -1,17 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import { KeyRound, LoaderCircle, X } from 'lucide-react'
+import { CloudDownload, LoaderCircle, X } from 'lucide-react'
 import { useCursos, type ResultadoImportacion } from '../../store/cursos'
-import { ErrorSeed, descargarSeedPublicada, descifrarSeed } from '../../lib/cifrado'
+import { ErrorSeed } from '../../lib/cifrado'
+import { cargarConContrasena } from '../../lib/sincronizacion'
 
 interface Props {
   onCerrar: () => void
-  onListo: (r: ResultadoImportacion) => void
+  onListo: (r: ResultadoImportacion, recordado: boolean) => void
 }
 
-/** Descarga la seed publicada, la descifra con la contraseña y guarda los cursos en este navegador. */
+/** Descarga los datos publicados en el servidor, los descifra con la contraseña y los guarda en este navegador. */
 export function CargarSeed({ onCerrar, onListo }: Props) {
   const importar = useCursos((s) => s.importar)
   const [clave, setClave] = useState('')
+  const [recordar, setRecordar] = useState(false)
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -21,11 +23,10 @@ export function CargarSeed({ onCerrar, onListo }: Props) {
     setCargando(true)
     setError(null)
     try {
-      const seed = await descargarSeedPublicada()
-      const datos = await descifrarSeed(seed, clave)
-      onListo(importar(datos, 'mas-reciente'))
+      const r = await cargarConContrasena(clave, recordar, (d) => importar(d, 'mas-reciente'))
+      onListo(r, recordar)
     } catch (e) {
-      setError(e instanceof ErrorSeed ? e.message : 'La seed no tiene el formato esperado.')
+      setError(e instanceof ErrorSeed ? e.message : 'Los datos no tienen el formato esperado.')
     } finally {
       setCargando(false)
     }
@@ -36,10 +37,10 @@ export function CargarSeed({ onCerrar, onListo }: Props) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-2 font-medium">
-            <KeyRound className="size-4" aria-hidden /> Cargar mis cursos
+            <CloudDownload className="size-4" aria-hidden /> Cargar datos guardados
           </p>
           <p className="mt-0.5 text-sm text-tenue">
-            Descarga tu seed cifrada desde el servidor y la guarda en este navegador. Si un curso ya existe aquí, se conserva la versión editada más recientemente.
+            Ingresa la contraseña para cargar los cursos guardados en el servidor. Si un curso ya existe en este navegador, se mantiene la versión más reciente.
           </p>
         </div>
         <button type="button" onClick={onCerrar} className="btn-icono" aria-label="Cerrar">
@@ -48,7 +49,7 @@ export function CargarSeed({ onCerrar, onListo }: Props) {
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <label htmlFor="clave-seed" className="sr-only">
-          Contraseña de la seed
+          Contraseña
         </label>
         <input
           id="clave-seed"
@@ -57,14 +58,21 @@ export function CargarSeed({ onCerrar, onListo }: Props) {
           autoFocus
           value={clave}
           onChange={(e) => setClave(e.target.value)}
-          placeholder="Contraseña de la seed"
+          placeholder="Contraseña"
           className="campo min-w-0 flex-1 basis-56"
         />
         <button type="submit" disabled={!clave || cargando} className="btn-pri">
-          {cargando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <KeyRound className="size-4" aria-hidden />}
-          {cargando ? 'Descifrando…' : 'Cargar'}
+          {cargando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <CloudDownload className="size-4" aria-hidden />}
+          {cargando ? 'Cargando…' : 'Cargar'}
         </button>
       </div>
+      <label className="mt-3 flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={recordar} onChange={(e) => setRecordar(e.target.checked)} className="mt-0.5 size-4 accent-tinta" />
+        <span>
+          Recordar en este dispositivo
+          <span className="block text-xs text-tenue">Al abrir la página se cargarán automáticamente las versiones nuevas, sin pedir la contraseña. No lo uses en equipos compartidos.</span>
+        </span>
+      </label>
       {error && (
         <p role="alert" className="mt-2 text-sm font-medium text-mal">
           {error}

@@ -128,6 +128,7 @@ export const useCursos = create<EstadoCursos>()(
             for (const c of entrantes) {
               const local = porId.get(c.id)
               if (!local) resultado.nuevos++
+              else if (local.actualizadoEn === c.actualizadoEn && JSON.stringify(local) === JSON.stringify(c)) continue
               else if (estrategia === 'mas-reciente' && local.actualizadoEn > c.actualizadoEn) {
                 resultado.conservados++
                 continue

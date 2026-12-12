@@ -15,12 +15,12 @@ Aplicación web para registrar cursos con sus ponderaciones y estimar las notas 
   - Al moverla, queda **fijada** y las demás se recalculan al instante. El candado la libera.
   - Muestra si el objetivo está asegurado, es alcanzable o es inalcanzable, la nota final proyectada y el rango posible (piso–techo).
   - Opción de considerar el redondeo de la nota final (un 3,95 se informa como 4,0).
-- **Acceso desde otros equipos (seed cifrada)**: tus cursos actuales se publican cifrados junto a la página; en cualquier navegador, «Cargar mis cursos» + tu contraseña los descarga, descifra y guarda. Ver [Seed cifrada](#seed-cifrada-tus-cursos-en-cualquier-equipo).
-- **Respaldo**: exportar e importar todos los cursos en JSON (sin cifrar, solo para ti) y botón para borrar los datos de un navegador compartido.
+- **Tus datos** (visible para cualquier visitante, sin textos personales): descargar una copia (opcionalmente protegida con contraseña), cargar una copia, olvidar este dispositivo y borrar los datos del navegador.
+- **Datos guardados en el servidor**: si hay una copia protegida publicada en la ruta fija `data/seed.enc.json`, aparece «Cargar datos guardados». Con «Recordar en este dispositivo», la página carga sola las versiones nuevas al abrirse (ideal en el celular). Ver [Datos en el servidor](#datos-en-el-servidor-tus-cursos-en-cualquier-equipo).
 
 ### Limitaciones conocidas
 
-- El servidor del DCC solo sirve archivos estáticos, así que **no hay backend**: los datos se guardan en el `localStorage` de cada navegador. La seed cifrada va en un solo sentido: lo que editas en otro equipo no vuelve solo al servidor; para actualizarla, genera y publica una nueva seed desde el equipo con la versión al día.
+- El servidor del DCC solo sirve archivos estáticos, así que **no hay backend**: los datos se guardan en el `localStorage` de cada navegador. Los datos del servidor van en un solo sentido: lo que editas en otro equipo no vuelve solo al servidor; para actualizarlos, descarga una copia protegida desde el equipo con la versión al día y publícala.
 - Todas las páginas de `users.dcc.uchile.cl` comparten origen, así que el `localStorage` lo puede leer cualquier página de ese dominio. Para notas personales el riesgo es bajo, pero no guardes ahí nada sensible.
 - No hay cuentas de usuario, periodos ni escenarios guardados (ver `docs/development/arch.md`, fases 2–4).
 
@@ -35,15 +35,16 @@ notas-app/
 │   ├── vite.config.ts       # base relativa './' y alias @notas/shared → ../shared/src
 │   └── src/
 │       ├── app/             # router (HashRouter) y layout
-│       ├── features/        # cursos/, estructura/ (editor), simulador/, respaldo/ (seed y JSON)
+│       ├── features/        # cursos/, estructura/ (editor), simulador/, respaldo/ (Tus datos)
 │       ├── components/ui/   # NotaInput, SliderNota, CampoNumero
-│       ├── lib/cifrado.ts   # seed cifrada (PBKDF2 + AES-GCM, Web Crypto)
+│       ├── lib/cifrado.ts   # copias protegidas (PBKDF2 + AES-GCM, Web Crypto)
+│       ├── lib/sincronizacion.ts # carga desde el servidor, recordar dispositivo, autocarga
 │       ├── store/cursos.ts  # estado persistido en localStorage (con migración de versiones)
 │       └── types/curso.ts   # schemas Zod del modelo y del respaldo
 └── scripts/
     ├── lib-dcc.sh           # conexión ssh (contraseña una vez) y rutas del servidor
     ├── deploy-dcc.sh        # build + subida a ~/public_www/notas en anakena
-    └── publicar-seed.sh     # sube la seed cifrada a ~/public_www/notas/data/
+    └── publicar-seed.sh     # publica una copia protegida en ~/public_www/notas/data/seed.enc.json
 ```
 
 El motor de cálculo implementa la sección 7 de `docs/development/arch.md` y se importa con el alias `@notas/shared`; cuando el repo pase a npm workspaces (fase 0) el alias se reemplaza por la dependencia del paquete sin cambiar los `import`.
@@ -143,28 +144,37 @@ En Windows también puedes usar WinSCP: construye con `npm run build`, copia el 
 
 Cada deploy reemplaza la carpeta completa. Para publicar una versión anterior: `git checkout <commit>` y vuelve a ejecutar `./scripts/deploy-dcc.sh`.
 
-## Seed cifrada: tus cursos en cualquier equipo
+## Datos en el servidor: tus cursos en cualquier equipo
 
-Permite abrir la página en cualquier computador, pulsar **Cargar mis cursos**, escribir una contraseña y tener tus cursos actuales, sin servidor propio ni cuentas.
+La página es pública, así que no muestra instrucciones personales. Esta sección es para quien mantiene el sitio.
 
-**Cómo funciona.** La app cifra tus cursos en el navegador (AES-256-GCM con una clave derivada de tu contraseña mediante PBKDF2-SHA-256, 600.000 iteraciones y sal aleatoria) y descarga `seed.enc.json`. Ese archivo se publica en `~/public_www/notas/data/`. Cualquiera puede descargarlo, pero sin la contraseña no revela nada (ni nombres de cursos ni notas). La contraseña nunca sale del navegador ni se guarda.
+**Cómo funciona.** Una *copia protegida* se cifra en el navegador (AES-256-GCM con una clave derivada de la contraseña mediante PBKDF2-SHA-256, 600.000 iteraciones y sal aleatoria). Publicada en la ruta fija `~/public_www/notas/data/seed.enc.json`, cualquiera puede descargarla, pero sin la contraseña no revela nada (ni nombres de cursos ni notas). La contraseña nunca sale del navegador.
 
-**Publicar o actualizar la seed** (cada vez que quieras dejar tus cursos al día en el servidor):
+**Publicar o actualizar tus cursos** (cada vez que quieras dejarlos al día en el servidor):
 
-1. En la app: *Mis cursos → Respaldo y acceso desde otros equipos → Seed cifrada*. Escribe la contraseña dos veces (mínimo 12 caracteres) y pulsa **Generar seed cifrada**. Se descarga `seed.enc.json`.
+1. En la app: **Tus datos → Descargar una copia → Proteger con contraseña** (mínimo 12 caracteres). Se descarga `notasdenotas-AAAA-MM-DD.enc.json`.
 2. Desde la raíz del repo (pide tu contraseña del DCC una vez):
    ```fish
-   ./scripts/publicar-seed.sh ~/Descargas/seed.enc.json
+   ./scripts/publicar-seed.sh ~/Descargas/notasdenotas-2026-12-12.enc.json   # el nombre lleva la fecha de descarga
    ```
-   El script se niega a subir un respaldo sin cifrar, deja el archivo legible para Apache y muestra el código HTTP (200 = publicada).
-3. Borra el archivo descargado si no lo necesitas (`rm ~/Descargas/seed.enc.json`); `.gitignore` evita que entre al repo.
+   El script se niega a subir una copia sin cifrar, la deja legible para Apache y muestra el código HTTP (200 = publicada).
+3. Borra el archivo descargado si no lo necesitas. `.gitignore` evita que entre al repo.
 
-**Cargar en otro equipo:** abre https://users.dcc.uchile.cl/~posorio/notas/ → **Cargar mis cursos** → contraseña de la seed. Si un curso ya existía en ese navegador, se conserva la versión editada más recientemente. En un computador compartido, al terminar usa **Borrar datos de este navegador**.
+Usa siempre la misma contraseña: así los dispositivos recordados siguen cargando solos. Si la cambias, la próxima vez te la pedirán de nuevo.
 
-**Quitar la seed del servidor:** `./scripts/publicar-seed.sh --borrar`. Los deploys (`deploy-dcc.sh`) nunca la borran.
+**En el celular (u otro equipo):**
+
+1. Abre **https://users.dcc.uchile.cl/~posorio/notas/#/sincronizar**. Esa ruta abre directamente «Cargar datos guardados» y sirve como acceso directo en la pantalla de inicio.
+2. Ingresa la contraseña y marca **Recordar en este dispositivo**.
+3. Desde entonces, al abrir la página se cargan solas las versiones nuevas (aviso «Datos actualizados desde el servidor»). Si un curso se editó más recientemente en el dispositivo, se conserva esa versión.
+
+«Recordar» guarda en el navegador una llave **no exportable** (Web Crypto + IndexedDB): permite abrir versiones futuras, pero ni esta página ni otras del dominio pueden leer la contraseña ni la llave. Cualquiera con acceso a ese navegador sí podría ver los cursos, así que no lo uses en equipos compartidos. Ahí usa **Tus datos → Borrar datos de este navegador** al terminar.
+
+**Quitar los datos del servidor:** `./scripts/publicar-seed.sh --borrar`. Los deploys (`deploy-dcc.sh`) nunca los borran.
 
 **Recomendaciones de seguridad**
 
 - Usa una frase larga y **distinta de tu clave del DCC** (p. ej. 4–5 palabras al azar). Como el archivo es público, su protección depende de que la contraseña no se pueda adivinar.
-- La seed no protege los datos *después* de cargarlos: quedan en el `localStorage` de ese navegador, legible por otras páginas de `users.dcc.uchile.cl`. Borra los datos al terminar en equipos ajenos.
-- Si crees que alguien conoce la contraseña, genera una seed nueva con otra contraseña y publícala (reemplaza a la anterior).
+- Una vez cargados, los cursos quedan en el `localStorage` del navegador, legible por otras páginas de `users.dcc.uchile.cl`.
+- Si crees que alguien conoce la contraseña, publica una copia nueva con otra contraseña (reemplaza a la anterior).
+- Guardar desde la página directamente en el servidor requiere que el servidor ejecute código (p. ej. PHP con tu usuario); hoy la publicación se hace con el script.

@@ -3,6 +3,7 @@ import { GraduationCap } from 'lucide-react'
 import { ListaCursos } from '../features/cursos/ListaCursos'
 import { EditorCurso } from '../features/estructura/EditorCurso'
 import { DetalleCurso } from '../features/cursos/DetalleCurso'
+import { Autocarga } from './Autocarga'
 
 // HashRouter: Apache (userdir del DCC) sirve archivos estáticos sin reglas de
 // reescritura, así que las rutas viven después del "#" y nunca generan un 404.
@@ -17,12 +18,15 @@ export function App() {
             </span>
             <span className="text-lg font-semibold tracking-tight">NotasDeNotas</span>
           </Link>
-          <span className="hidden rounded-full border border-linea px-2.5 py-0.5 text-xs text-tenue sm:inline">MVP · datos en este navegador</span>
+          <span className="hidden rounded-full border border-linea px-2.5 py-0.5 text-xs text-tenue sm:inline">Beta</span>
         </header>
 
+        <Autocarga />
         <main className="flex-1 pb-16">
           <Routes>
             <Route path="/" element={<ListaCursos />} />
+            {/* Ruta fija para accesos directos (p. ej. en el celular): abre la carga de datos */}
+            <Route path="/sincronizar" element={<ListaCursos abrirCarga />} />
             <Route path="/curso/nuevo" element={<EditorCurso />} />
             <Route path="/curso/:id" element={<DetalleCurso />} />
             <Route path="/curso/:id/editar" element={<EditorCurso />} />
@@ -31,7 +35,7 @@ export function App() {
         </main>
 
         <footer className="border-t border-linea py-4 text-xs text-tenue">
-          Tus cursos se guardan solo en este navegador (localStorage). Exporta un respaldo desde la lista de cursos para no perderlos.
+          Tus cursos se guardan en este navegador. Para no perderlos, descarga una copia desde «Tus datos».
         </footer>
       </div>
     </HashRouter>
