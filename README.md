@@ -201,7 +201,12 @@ Permite que cualquier dispositivo recordado (p. ej. el celular) suba sus cambios
 ./scripts/configurar-escritura.sh
 ```
 
-Crea `~/notas-datos` con permiso **solo para `www-data`** (ACL) y abre una ventana de 30 minutos. Dentro de ella, abre la página en tu computador → **Tus datos → Sesión**:
+Crea `~/notas-datos` y deja que PHP escriba ahí, de una de dos formas:
+
+- **Con ACL** (si el servidor tiene `setfacl`): solo `www-data` puede escribir.
+- **Sin ACL** (caso de anakena): pide escribir «acepto» y deja la carpeta compartida con *sticky bit* (`1777`). Otros usuarios podrían crear archivos ahí, pero **no borrar ni reemplazar** los que crea PHP (probado). Sigue fuera de `public_www`, así que nada de ahí se publica bajo tu URL. En este modo, `publicar-seed.sh` publica la copia como archivo estático mientras la API no tenga datos; desde el primer «Guardar en el servidor», los datos se actualizan desde la página.
+
+Luego abre una ventana de 30 minutos. Dentro de ella, abre la página en tu computador → **Tus datos → Sesión**:
 
 - Si ya publicaste una copia cifrada: **Iniciar sesión** con su contraseña y pulsa **Guardar en el servidor**.
 - Si el servidor no tiene datos: elige la contraseña (mín. 12 caracteres) y pulsa **Guardar en el servidor**.

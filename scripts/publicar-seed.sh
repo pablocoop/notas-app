@@ -20,21 +20,26 @@ requerir ssh rsync
 uso() { echo "Uso: $0 <ruta/a/seed.enc.json> | --borrar" >&2; exit 1; }
 [[ $# -eq 1 ]] || uso
 
-# Si está habilitada la API (configurar-escritura.sh), los datos viven en ~/notas-datos;
-# si no, en el archivo estático public_www/notas/data/seed.enc.json.
+# Dónde publicar:
+#   - ~/notas-datos con ACL (configurar-escritura.sh): ahí, junto a lo que guarda la API.
+#   - ~/notas-datos compartida (sticky bit): PHP no podría reemplazar un archivo tuyo, así que
+#     solo se publica como archivo estático (data/seed.enc.json) mientras la API no tenga datos;
+#     el primer «Guardar en el servidor» desde la página crea la versión que administra PHP.
+#   - Sin ~/notas-datos: archivo estático public_www/notas/data/seed.enc.json.
 destino_datos() {
-  if remoto "test -d '${REMOTE_HOME}/notas-datos'"; then
-    DIR_DATOS="${REMOTE_HOME}/notas-datos"
-  else
-    DIR_DATOS="${DESTINO}/data"
-  fi
+  local modo
+  modo="$(remoto "D='${REMOTE_HOME}/notas-datos'; if [ ! -d \"\$D\" ]; then echo ESTATICO; elif [ -k \"\$D\" ]; then if [ -f \"\$D/seed.enc.json\" ]; then echo COMPARTIDO_CON_DATOS; else echo ESTATICO; fi; elif command -v getfacl >/dev/null && getfacl -p \"\$D\" 2>/dev/null | grep -q '^user:www-data:rwx'; then echo ACL; else echo ESTATICO; fi")"
+  case "${modo}" in
+    ACL) DIR_DATOS="${REMOTE_HOME}/notas-datos" ;;
+    COMPARTIDO_CON_DATOS) DIR_DATOS="" ;;
+    *) DIR_DATOS="${DESTINO}/data" ;;
+  esac
 }
 
 if [[ "$1" == "--borrar" ]]; then
   conectar
-  destino_datos
-  paso "Borrando ${DIR_DATOS}/seed.enc.json"
-  remoto "rm -f '${DIR_DATOS}/seed.enc.json'"
+  paso "Borrando los datos publicados (API y archivo estático)"
+  remoto "rm -f '${REMOTE_HOME}/notas-datos/seed.enc.json' '${DESTINO}/data/seed.enc.json'"
   echo "Listo. La página ya no ofrecerá iniciar sesión con datos del servidor."
   exit 0
 fi
@@ -55,6 +60,15 @@ fi
 
 conectar
 destino_datos
+if [[ -z "${DIR_DATOS}" ]]; then
+  cat >&2 <<EOF
+Ya hay datos guardados desde la página y la carpeta es compartida (sin ACL): PHP no
+podría reemplazar un archivo subido por ti. Para cargar esta copia en el servidor:
+  1. En la página: Importar → elige el archivo → su contraseña.
+  2. Tus datos → Iniciar sesión → «Guardar en el servidor».
+EOF
+  exit 1
+fi
 
 paso "Subiendo copia → ${DIR_DATOS}/seed.enc.json"
 if [[ "${DIR_DATOS}" == "${DESTINO}/data" ]]; then

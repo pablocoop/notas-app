@@ -36,18 +36,22 @@ export async function estadoServidor(): Promise<EstadoServidor> {
     const res = await fetch(`${URL_API}?accion=estado`, { cache: 'no-store' })
     const d = (await leerJson(res)) as Partial<EstadoServidor> & { app?: string } | null
     if (res.ok && d?.app === 'notasdenotas') {
-      return { api: true, hayDatos: !!d.hayDatos, escritura: !!d.escritura, configurable: !!d.configurable }
+      // Si la API aún no tiene datos, puede haber una copia publicada como archivo estático.
+      const hayDatos = !!d.hayDatos || (await hayEstatico())
+      return { api: true, hayDatos, escritura: !!d.escritura, configurable: !!d.configurable }
     }
   } catch {
     /* sin API: se usa el archivo estático */
   }
-  let hayDatos = false
+  return { api: false, hayDatos: await hayEstatico(), escritura: false, configurable: false }
+}
+
+async function hayEstatico(): Promise<boolean> {
   try {
-    hayDatos = (await fetch(URL_ESTATICA, { method: 'HEAD', cache: 'no-store' })).ok
+    return (await fetch(URL_ESTATICA, { method: 'HEAD', cache: 'no-store' })).ok
   } catch {
-    /* sin conexión */
+    return false
   }
-  return { api: false, hayDatos, escritura: false, configurable: false }
 }
 
 /** Descarga la copia protegida publicada (vía API o archivo estático). */
