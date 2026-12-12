@@ -121,7 +121,7 @@ cd frontend
 npm ci && npm test && npm run build
 
 ssh posorio@anakena.dcc.uchile.cl "mkdir -p ~/public_www/notas && rm -rf ~/public_www/notas/assets"
-scp -r dist/* posorio@anakena.dcc.uchile.cl:public_www/notas/
+scp -r dist/* posorio@anakena.dcc.uchile.cl:/u/a/2025/posorio/public_www/notas/
 ssh posorio@anakena.dcc.uchile.cl "chmod o+x ~ ~/public_www && find ~/public_www/notas -type d -exec chmod 755 {} + && find ~/public_www/notas -type f -exec chmod 644 {} +"
 ```
 
@@ -130,7 +130,7 @@ En Windows también puedes usar WinSCP: construye con `npm run build`, copia el 
 ### Verificar
 
 - Abre https://users.dcc.uchile.cl/~posorio/notas/ y pulsa **Cargar ejemplo**: el simulador debe pedir **3,8** en cada pendiente para un objetivo de 4,0.
-- **403 Forbidden**: faltan permisos. En anakena (el home es del estilo `/u/a/2025/posorio`; `cd ~` siempre lleva ahí): `chmod o+x ~ ~/public_www ~/public_www/notas` y `chmod -R go+r ~/public_www/notas`. Revisa con `ls -ld ~ ~/public_www ~/public_www/notas`.
+- **403 Forbidden**: faltan permisos. Diagnóstico en anakena: `namei -l ~/public_www/notas/index.html` (cada carpeta necesita `x` para otros y el archivo `r`). En anakena (el home es del estilo `/u/a/2025/posorio`; `cd ~` siempre lleva ahí): `chmod o+x ~ ~/public_www ~/public_www/notas` y `chmod -R go+r ~/public_www/notas`. Revisa con `ls -ld ~ ~/public_www ~/public_www/notas`.
 - **Página en blanco**: revisa la consola del navegador; normalmente es un `assets/*.js` que no se subió o quedó sin permiso de lectura.
 - **Se ve una versión antigua**: recarga sin caché (Ctrl+Shift+R). Los archivos de `assets/` llevan hash, así que basta con que `index.html` sea el nuevo.
 

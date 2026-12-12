@@ -70,7 +70,9 @@ else
 fi
 
 paso "Subiendo frontend/dist/ → ${DESTINO}/"
-RSYNC_FLAGS=(-rlvz --delete --chmod=D755,F644)
+# -p es necesario: sin él, --chmod no se aplica y los archivos quedan con el umask
+# del servidor (en el DCC suele ser privado → Apache responde 403).
+RSYNC_FLAGS=(-rlpvz --delete --chmod=D755,F644)
 [[ "${DRY_RUN:-0}" == "1" ]] && RSYNC_FLAGS+=(--dry-run)
 rsync "${RSYNC_FLAGS[@]}" -e "ssh ${SSH_OPTS[*]}" "${FRONTEND}/dist/" "${REMOTE}:${DESTINO}/"
 
