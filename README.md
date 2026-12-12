@@ -68,7 +68,7 @@ El build usa rutas relativas (`base: './'`) y el enrutamiento va después del `#
    ```bash
    ssh posorio@anakena.dcc.uchile.cl
    ```
-2. Llave ssh instalada en la cuenta (recomendado, para no escribir la clave en cada deploy):
+2. *(Opcional)* Llave ssh instalada en la cuenta. **No es obligatoria**: sin llave, el script pide tu contraseña del DCC **una sola vez** por deploy (reutiliza la conexión con `ControlMaster`). Para no escribirla nunca:
    ```bash
    ssh-keygen -f ~/.ssh/llave-dcc -t ed25519
    ssh-copy-id -i ~/.ssh/llave-dcc.pub posorio@anakena.dcc.uchile.cl
@@ -80,7 +80,11 @@ El build usa rutas relativas (`base: './'`) y el enrutamiento va después del `#
        User posorio
        IdentityFile ~/.ssh/llave-dcc
    ```
-3. `rsync` en tu computador (`sudo apt install rsync` en Debian/Ubuntu; viene en macOS).
+3. `rsync`, `openssh` y Node.js ≥ 22 en tu computador:
+   - Arch / CachyOS: `sudo pacman -S --needed rsync openssh nodejs npm`
+   - Debian / Ubuntu: `sudo apt install rsync openssh-client` (Node 22 desde nodesource o nvm)
+
+> **fish shell**: el script es bash (`#!/usr/bin/env bash`), así que se ejecuta igual desde fish con `./scripts/deploy-dcc.sh`. Para pasar variables usa `env`, p. ej. `env DCC_DIR=notas-beta ./scripts/deploy-dcc.sh` (fish ≥ 3.1 también acepta `DCC_DIR=notas-beta ./scripts/deploy-dcc.sh`).
 
 ### Deploy con el script (Linux / macOS / WSL)
 

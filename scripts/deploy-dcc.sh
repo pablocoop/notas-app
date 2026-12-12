@@ -26,13 +26,18 @@ URL="https://users.dcc.uchile.cl/~${DCC_USER}/${DCC_DIR}/"
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FRONTEND="${RAIZ}/frontend"
 
-SSH_OPTS=()
+# Conexión compartida (ControlMaster): con contraseña, se pide una sola vez
+# y la reutilizan ssh y rsync durante todo el deploy.
+SSH_SOCKET="${XDG_RUNTIME_DIR:-/tmp}/dcc-ssh-%C"
+SSH_OPTS=(-o ControlMaster=auto -o "ControlPath=${SSH_SOCKET}" -o ControlPersist=120)
 if [[ -n "${SSH_KEY:-}" ]]; then SSH_OPTS+=(-i "${SSH_KEY}"); fi
+cerrar_ssh() { ssh "${SSH_OPTS[@]}" -O exit "${REMOTE}" >/dev/null 2>&1 || true; }
+trap cerrar_ssh EXIT
 
 paso() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 command -v ssh >/dev/null || { echo "Falta ssh." >&2; exit 1; }
-command -v rsync >/dev/null || { echo "Falta rsync (sudo apt install rsync). Ver README para la alternativa con scp." >&2; exit 1; }
+command -v rsync >/dev/null || { echo "Falta rsync (Arch/CachyOS: sudo pacman -S rsync · Debian/Ubuntu: sudo apt install rsync). Ver README para la alternativa con scp." >&2; exit 1; }
 
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   paso "Instalando dependencias y verificando (tests + typecheck + build)"
@@ -43,6 +48,9 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
 fi
 
 [[ -f "${FRONTEND}/dist/index.html" ]] || { echo "No existe frontend/dist/index.html: ejecuta el build primero." >&2; exit 1; }
+
+paso "Conectando a ${REMOTE} (si no usas llave ssh, aquí se pide tu contraseña del DCC)"
+ssh "${SSH_OPTS[@]}" -fN "${REMOTE}"
 
 paso "Preparando ${REMOTE}:~/${WEB_DIR}"
 # Apache necesita cruzar el home y public_www (o+x), según la guía de cuentas del DCC.
