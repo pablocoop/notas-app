@@ -52,16 +52,33 @@ fi
 paso "Conectando a ${REMOTE} (si no usas llave ssh, aquí se pide tu contraseña del DCC)"
 ssh "${SSH_OPTS[@]}" -fN "${REMOTE}"
 
-paso "Preparando ${REMOTE}:~/${WEB_DIR}"
-# Apache necesita cruzar el home y public_www (o+x), según la guía de cuentas del DCC.
-if [[ "${DRY_RUN:-0}" != "1" ]]; then
-  ssh "${SSH_OPTS[@]}" "${REMOTE}" "mkdir -p ~/${WEB_DIR} && chmod o+x ~ ~/public_www ~/${WEB_DIR}"
+# Ruta absoluta del home remoto (en el DCC es p. ej. /u/a/2025/posorio). No se usan
+# rutas relativas porque el directorio inicial de la sesión no siempre es el home.
+REMOTE_HOME="$(ssh "${SSH_OPTS[@]}" "${REMOTE}" 'cd ~ && pwd')"
+[[ "${REMOTE_HOME}" == /* ]] || { echo "No se pudo obtener el home remoto (recibido: '${REMOTE_HOME}')." >&2; exit 1; }
+DESTINO="${REMOTE_HOME}/${WEB_DIR}"
+echo "Home remoto: ${REMOTE_HOME}"
+
+if [[ "${DRY_RUN:-0}" == "1" ]]; then
+  paso "Revisando ${DESTINO} (simulación: no se cambia nada)"
+  ssh "${SSH_OPTS[@]}" "${REMOTE}" "ls -ld '${REMOTE_HOME}' '${REMOTE_HOME}/public_www' '${DESTINO}' 2>&1" || true
+  echo "Apache necesita 'x' para otros (último carácter de los permisos) en el home y en public_www; el deploy real lo ajusta."
+else
+  paso "Preparando ${DESTINO}"
+  # Apache necesita cruzar el home y public_www (o+x), según la guía de cuentas del DCC.
+  ssh "${SSH_OPTS[@]}" "${REMOTE}" "mkdir -p '${DESTINO}' && chmod o+x '${REMOTE_HOME}' '${REMOTE_HOME}/public_www' '${DESTINO}'"
 fi
 
-paso "Subiendo frontend/dist/ → ~/${WEB_DIR}/"
+paso "Subiendo frontend/dist/ → ${DESTINO}/"
 RSYNC_FLAGS=(-rlvz --delete --chmod=D755,F644)
 [[ "${DRY_RUN:-0}" == "1" ]] && RSYNC_FLAGS+=(--dry-run)
-rsync "${RSYNC_FLAGS[@]}" -e "ssh ${SSH_OPTS[*]}" "${FRONTEND}/dist/" "${REMOTE}:${WEB_DIR}/"
+rsync "${RSYNC_FLAGS[@]}" -e "ssh ${SSH_OPTS[*]}" "${FRONTEND}/dist/" "${REMOTE}:${DESTINO}/"
+
+if [[ "${DRY_RUN:-0}" == "1" ]]; then
+  paso "Simulación terminada: no se subió nada"
+  echo "Para publicar de verdad: ./scripts/deploy-dcc.sh"
+  exit 0
+fi
 
 paso "Listo"
 echo "Abre: ${URL}"

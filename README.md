@@ -99,7 +99,7 @@ git checkout dcc-page
 El script:
 
 1. Instala dependencias, corre los tests y construye `frontend/dist`.
-2. Crea `~/public_www/notas` en anakena y da a Apache permiso para cruzar el home y `public_www` (`chmod o+x`).
+2. Obtiene la ruta absoluta de tu home en anakena (p. ej. `/u/a/2025/posorio`), crea `public_www/notas` dentro y da a Apache permiso para cruzar el home y `public_www` (`chmod o+x`).
 3. Sincroniza `frontend/dist/` con `rsync --delete` y deja directorios en `755` y archivos en `644` (lectura para Apache).
 4. Muestra la URL y el código HTTP de respuesta.
 
@@ -130,7 +130,7 @@ En Windows también puedes usar WinSCP: construye con `npm run build`, copia el 
 ### Verificar
 
 - Abre https://users.dcc.uchile.cl/~posorio/notas/ y pulsa **Cargar ejemplo**: el simulador debe pedir **3,8** en cada pendiente para un objetivo de 4,0.
-- **403 Forbidden**: faltan permisos. En anakena: `chmod o+x ~ ~/public_www ~/public_www/notas` y `chmod -R go+r ~/public_www/notas`.
+- **403 Forbidden**: faltan permisos. En anakena (el home es del estilo `/u/a/2025/posorio`; `cd ~` siempre lleva ahí): `chmod o+x ~ ~/public_www ~/public_www/notas` y `chmod -R go+r ~/public_www/notas`. Revisa con `ls -ld ~ ~/public_www ~/public_www/notas`.
 - **Página en blanco**: revisa la consola del navegador; normalmente es un `assets/*.js` que no se subió o quedó sin permiso de lectura.
 - **Se ve una versión antigua**: recarga sin caché (Ctrl+Shift+R). Los archivos de `assets/` llevan hash, así que basta con que `index.html` sea el nuevo.
 
