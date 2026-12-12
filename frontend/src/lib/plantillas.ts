@@ -1,4 +1,4 @@
-import type { Componente, Curso } from '../types/curso'
+import type { Componente, Curso, Grupo } from '../types/curso'
 import { ESCALA_POR_DEFECTO } from './escalas'
 import { nuevoId } from './formato'
 
@@ -10,39 +10,61 @@ const evs = (prefijo: string, n: number, notas: (number | null)[] = []) =>
     nota: notas[i] ?? null,
   }))
 
-const comp = (nombre: string, peso: number, prefijo: string, n: number, notas?: (number | null)[]): Componente => ({
+const comp = (nombre: string, peso: number, prefijo: string, n: number, notas?: (number | null)[], grupoId: string | null = null): Componente => ({
   id: nuevoId(),
   nombre,
   peso,
+  grupoId,
   evaluaciones: evs(prefijo, n, notas),
 })
+
+export interface Estructura {
+  componentes: Componente[]
+  grupos: Grupo[]
+}
 
 export interface Plantilla {
   id: string
   nombre: string
-  crear: () => Componente[]
+  crear: () => Estructura
 }
 
 export const PLANTILLAS: Plantilla[] = [
   {
+    id: 'nc-nt',
+    nombre: 'Nota Controles 60 % (Controles + Examen) · Tareas 40 %',
+    crear: () => {
+      const nc: Grupo = { id: nuevoId(), nombre: 'Nota Controles', peso: 60 }
+      return {
+        grupos: [nc],
+        componentes: [comp('Controles', 60, 'C', 3, [], nc.id), comp('Examen', 40, 'Examen', 1, [], nc.id), comp('Tareas', 40, 'T', 4)],
+      }
+    },
+  },
+  {
+    id: 'cte',
+    nombre: 'Controles 30 % · Tareas 40 % · Examen 30 % (sin grupos)',
+    crear: () => ({ grupos: [], componentes: [comp('Controles', 30, 'C', 3), comp('Tareas', 40, 'T', 4), comp('Examen', 30, 'Examen', 1)] }),
+  },
+  {
     id: 'cse',
     nombre: 'Controles 30 % · Solemnes 40 % · Examen 30 %',
-    crear: () => [comp('Controles', 30, 'C', 3), comp('Solemnes', 40, 'S', 2), comp('Examen', 30, 'Examen', 1)],
+    crear: () => ({ grupos: [], componentes: [comp('Controles', 30, 'C', 3), comp('Solemnes', 40, 'S', 2), comp('Examen', 30, 'Examen', 1)] }),
   },
   {
     id: 'tp',
     nombre: 'Tareas 40 % · Pruebas 60 %',
-    crear: () => [comp('Tareas', 40, 'T', 4), comp('Pruebas', 60, 'P', 3)],
-  },
-  {
-    id: '3p',
-    nombre: '3 pruebas iguales',
-    crear: () => [comp('Pruebas', 100, 'P', 3)],
+    crear: () => ({ grupos: [], componentes: [comp('Tareas', 40, 'T', 4), comp('Pruebas', 60, 'P', 3)] }),
   },
   {
     id: 'lab',
     nombre: 'Laboratorios 25 % · Proyecto 25 % · Pruebas 50 %',
-    crear: () => [comp('Laboratorios', 25, 'Lab', 5), comp('Proyecto', 25, 'Proyecto', 1), comp('Pruebas', 50, 'P', 2)],
+    crear: () => ({ grupos: [], componentes: [comp('Laboratorios', 25, 'Lab', 5), comp('Proyecto', 25, 'Proyecto', 1), comp('Pruebas', 50, 'P', 2)] }),
+  },
+  {
+    id: '3p',
+    nombre: '3 pruebas iguales',
+    crear: () => ({ grupos: [], componentes: [comp('Pruebas', 100, 'P', 3)] }),
   },
 ]
 
@@ -54,7 +76,7 @@ export function cursoVacio(): Curso {
     codigo: '',
     escala: { ...ESCALA_POR_DEFECTO },
     notaObjetivo: ESCALA_POR_DEFECTO.aprobacion,
-    componentes: PLANTILLAS[0].crear(),
+    ...PLANTILLAS[0].crear(),
     creadoEn: t,
     actualizadoEn: t,
   }
@@ -69,6 +91,7 @@ export function cursoEjemplo(): Curso {
     codigo: 'MAT1620',
     escala: { ...ESCALA_POR_DEFECTO },
     notaObjetivo: 4,
+    grupos: [],
     componentes: [
       comp('Controles', 30, 'C', 3, [5.0, 4.2, null]),
       comp('Solemnes', 40, 'S', 2, [3.8, null]),

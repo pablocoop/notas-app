@@ -7,6 +7,8 @@ import { cursoANodo, type Curso } from '../../types/curso'
 import { fmtNota, fmtPct } from '../../lib/formato'
 import { NotaInput } from '../../components/ui/NotaInput'
 import { Simulador } from '../simulador/Simulador'
+import { EncabezadoComponente, PorBloques } from './PorBloques'
+import { sumaNotaFinal } from '../../lib/grupos'
 
 type Pestana = 'simulador' | 'notas'
 
@@ -22,7 +24,7 @@ export function DetalleCurso() {
 
   const resumen = resumir(cursoANodo(curso), curso.escala)
   const e = curso.escala
-  const sumaPesos = curso.componentes.reduce((a, c) => a + c.peso, 0)
+  const sumaPesos = sumaNotaFinal(curso)
 
   return (
     <section>
@@ -75,7 +77,7 @@ export function DetalleCurso() {
       {Math.abs(sumaPesos - 100) > 0.01 && (
         <p className="mt-3 flex items-center gap-2 rounded-lg border border-meta/30 bg-meta-suave px-3 py-2 text-sm text-meta">
           <TriangleAlert className="size-4 shrink-0" aria-hidden />
-          Los componentes suman {sumaPesos.toLocaleString('es-CL')} % en vez de 100 %. Los cálculos los normalizan; revisa la estructura.
+          La nota final suma {Number(sumaPesos.toFixed(2)).toLocaleString('es-CL')} % en vez de 100 %. Los cálculos los normalizan; revisa la estructura.
         </p>
       )}
 
@@ -123,12 +125,11 @@ function RegistroNotas({ curso, pesos }: { curso: Curso; pesos: Record<string, n
   return (
     <div className="space-y-4">
       <p className="text-sm text-tenue">Escribe la nota de cada evaluación rendida (acepta coma o punto). Deja el campo vacío si aún está pendiente.</p>
-      {curso.componentes.map((c) => (
-        <div key={c.id} className="overflow-hidden rounded-xl border border-linea bg-white">
-          <div className="flex items-center justify-between border-b border-linea bg-papel/60 px-4 py-2">
-            <p className="font-medium">{c.nombre || 'Sin nombre'}</p>
-            <p className="tabular text-sm text-tenue">{c.peso.toLocaleString('es-CL')} %</p>
-          </div>
+      <PorBloques
+        curso={curso}
+        render={(c, pesoFinal, enGrupo) => (
+        <div className="overflow-hidden rounded-xl border border-linea bg-white">
+          <EncabezadoComponente comp={c} pesoFinal={pesoFinal} enGrupo={enGrupo} />
           <ul className="divide-y divide-linea">
             {c.evaluaciones.map((ev) => (
               <li key={ev.id} className="flex items-center justify-between gap-3 px-4 py-2">
@@ -149,7 +150,8 @@ function RegistroNotas({ curso, pesos }: { curso: Curso; pesos: Record<string, n
             ))}
           </ul>
         </div>
-      ))}
+        )}
+      />
     </div>
   )
 }

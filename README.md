@@ -8,7 +8,8 @@ Aplicación web para registrar cursos con sus ponderaciones y estimar las notas 
 ## Qué incluye este MVP
 
 - **Cursos** con nombre, código y escala de notas (Chile 1,0–7,0 por defecto; también 0–20, 0–10, 0–100 o personalizada).
-- **Componentes y ponderaciones**: cada componente pesa un % de la nota final (p. ej. Controles 30 %, Solemnes 40 %, Examen 30 %) y cada evaluación pesa un % de su componente (por defecto, partes iguales; se reajustan al agregar o quitar). El editor muestra cuánto pesa cada evaluación en la nota final, avisa si algo no suma 100 % y ofrece «Repartir igual».
+- **Componentes y ponderaciones**: cada componente pesa un % de la nota final (p. ej. Controles 30 %, Tareas 40 %, Examen 30 %) y cada evaluación pesa un % de su componente (por defecto, partes iguales; se reajustan al agregar o quitar). El editor muestra cuánto pesa cada evaluación en la nota final, avisa si algo no suma 100 % y ofrece «Repartir igual».
+- **Grupos de ponderación (opcional)**: reúnen componentes en una nota parcial, p. ej. «Nota Controles» (Controles + Examen) = 60 % de la nota final y Tareas = 40 %. Se asignan con el selector «Grupo» de cada componente; al agrupar o desagrupar se conserva lo que pesa cada uno en la nota final. La plantilla inicial de un curso nuevo es justamente esa: Nota Controles 60 % (Controles 60 % + Examen 40 %) · Tareas 40 %.
 - **Registro de notas**: directamente al crear o editar el curso (columna «Nota», opcional) o en la pestaña «Registrar notas». Una evaluación sin nota queda pendiente. Acepta coma o punto decimal.
 - **Simulador con barras desplazables**: cada evaluación pendiente tiene una barra.
   - Sin tocarla, muestra la nota **necesaria** para alcanzar el objetivo (la misma en todas las pendientes).
@@ -38,6 +39,7 @@ notas-app/
 │       ├── app/             # router (HashRouter) y layout
 │       ├── features/        # cursos/, estructura/ (editor), simulador/, respaldo/ (Tus datos)
 │       ├── components/ui/   # NotaInput, SliderNota, CampoNumero
+│       ├── lib/grupos.ts    # grupos de ponderación (agrupar conservando pesos)
 │       ├── lib/cifrado.ts   # copias protegidas (PBKDF2 + AES-GCM, Web Crypto)
 │       ├── lib/sincronizacion.ts # carga desde el servidor, recordar dispositivo, autocarga
 │       ├── store/cursos.ts  # estado persistido en localStorage (con migración de versiones)

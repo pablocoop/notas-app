@@ -145,11 +145,15 @@ export const useCursos = create<EstadoCursos>()(
       name: 'notasdenotas:v1',
       version: VERSION_DATOS,
       storage: createJSONStorage(() => localStorage),
-      // v1 → v2: pesos de evaluación relativos (1, 1, 1) pasan a % del componente.
+      // v1 → v2: pesos de evaluación relativos (1, 1, 1) pasan a % del componente. v2 → v3: grupos.
       migrate: (persistido, version) => {
         const estado = persistido as Pick<EstadoCursos, 'cursos' | 'simulaciones'>
-        if (version < 2) return { ...estado, cursos: (estado.cursos ?? []).map(pesosAPorcentaje) }
-        return estado
+        let cursos = estado.cursos ?? []
+        if (version < 2) cursos = cursos.map(pesosAPorcentaje)
+        // v3: grupos de ponderación (opcionales).
+        if (version < 3)
+          cursos = cursos.map((c) => ({ ...c, grupos: c.grupos ?? [], componentes: c.componentes.map((k) => ({ ...k, grupoId: k.grupoId ?? null })) }))
+        return { ...estado, cursos }
       },
       partialize: (s) => ({ cursos: s.cursos, simulaciones: s.simulaciones }),
     },

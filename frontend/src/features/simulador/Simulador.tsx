@@ -6,6 +6,7 @@ import { cursoANodo, type Curso } from '../../types/curso'
 import { fmtNota, fmtPct } from '../../lib/formato'
 import { CLASES_TONO, COLOR_TONO, tonoDe, type Tono } from '../../lib/estado'
 import { SliderNota } from '../../components/ui/SliderNota'
+import { EncabezadoComponente, PorBloques } from '../cursos/PorBloques'
 
 const redondearPaso = (v: number, e: Escala) => Math.round(v * 10 ** e.decimales) / 10 ** e.decimales
 
@@ -106,13 +107,11 @@ export function Simulador({ curso }: { curso: Curso }) {
         </div>
       )}
 
-      <div className="space-y-3">
-        {curso.componentes.map((c) => (
-          <div key={c.id} className="overflow-hidden rounded-xl border border-linea bg-white">
-            <div className="flex items-center justify-between border-b border-linea bg-papel/60 px-4 py-2">
-              <p className="font-medium">{c.nombre || 'Sin nombre'}</p>
-              <p className="tabular text-sm text-tenue">{c.peso.toLocaleString('es-CL')} %</p>
-            </div>
+      <PorBloques
+        curso={curso}
+        render={(c, pesoFinal, enGrupo) => (
+          <div className="overflow-hidden rounded-xl border border-linea bg-white">
+            <EncabezadoComponente comp={c} pesoFinal={pesoFinal} enGrupo={enGrupo} />
             <ul className="divide-y divide-linea">
               {c.evaluaciones.map((ev) => {
                 const alfa = resumen.pesosEfectivos[ev.id] ?? 0
@@ -164,8 +163,8 @@ export function Simulador({ curso }: { curso: Curso }) {
               })}
             </ul>
           </div>
-        ))}
-      </div>
+        )}
+      />
     </div>
   )
 }

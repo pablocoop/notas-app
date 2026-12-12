@@ -27,9 +27,21 @@ export const evaluacionSchema = z.object({
 export const componenteSchema = z.object({
   id: z.string().min(1),
   nombre: z.string(),
-  /** Porcentaje de la nota final. Los componentes de un curso deberían sumar 100. */
+  /**
+   * Sin grupo: porcentaje de la nota final. Con grupo: porcentaje dentro del grupo.
+   * Los hermanos deberían sumar 100 (el motor normaliza si no).
+   */
   peso: z.number().min(0),
+  /** Grupo de ponderación opcional (p. ej. «Nota Controles» = Controles + Examen). */
+  grupoId: z.string().nullable().default(null),
   evaluaciones: z.array(evaluacionSchema),
+})
+
+/** Grupo de ponderación: nota parcial que reúne componentes y pesa un % de la nota final. */
+export const grupoSchema = z.object({
+  id: z.string().min(1),
+  nombre: z.string(),
+  peso: z.number().min(0),
 })
 
 export const cursoSchema = z.object({
@@ -39,22 +51,24 @@ export const cursoSchema = z.object({
   escala: escalaSchema,
   notaObjetivo: z.number(),
   componentes: z.array(componenteSchema),
+  grupos: z.array(grupoSchema).default([]),
   creadoEn: z.string(),
   actualizadoEn: z.string(),
 })
 
-export const VERSION_DATOS = 2
+export const VERSION_DATOS = 3
 
 export const respaldoSchema = z.object({
   app: z.literal('notasdenotas'),
-  /** v1: pesos de evaluación relativos (1, 1, 1). v2: porcentajes del componente. */
-  version: z.union([z.literal(1), z.literal(2)]),
+  /** v1: pesos de evaluación relativos (1, 1, 1). v2: porcentajes del componente. v3: grupos de ponderación. */
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   exportadoEn: z.string(),
   cursos: z.array(cursoSchema),
 })
 
 export type Evaluacion = z.infer<typeof evaluacionSchema>
 export type Componente = z.infer<typeof componenteSchema>
+export type Grupo = z.infer<typeof grupoSchema>
 export type Curso = z.infer<typeof cursoSchema>
 export type Respaldo = z.infer<typeof respaldoSchema>
 
@@ -86,27 +100,37 @@ export function pesosAPorcentaje<T extends Pick<Curso, 'componentes'>>(curso: T)
   }
 }
 
-/** Convierte un curso al árbol que entiende el motor de cálculo. */
-export function cursoANodo(curso: Pick<Curso, 'id' | 'componentes'>): Nodo {
+/** Convierte un curso al árbol que entiende el motor de cálculo (raíz → [grupos →] componentes → evaluaciones). */
+export function cursoANodo(curso: Pick<Curso, 'id' | 'componentes'> & { grupos?: Grupo[] }): Nodo {
+  const grupos = curso.grupos ?? []
+  const ids = new Set(grupos.map((g) => g.id))
+  const nodoComp = (c: Componente): Nodo => ({
+    tipo: 'grupo',
+    id: c.id,
+    nombre: c.nombre,
+    peso: c.peso,
+    agregacion: { tipo: 'ponderado' },
+    hijos: c.evaluaciones.map((e) => ({ tipo: 'evaluacion', id: e.id, nombre: e.nombre, peso: e.peso, nota: e.nota })),
+  })
   return {
     tipo: 'grupo',
     id: curso.id,
     peso: 1,
     agregacion: { tipo: 'ponderado' },
-    hijos: curso.componentes.map((c) => ({
-      tipo: 'grupo',
-      id: c.id,
-      nombre: c.nombre,
-      peso: c.peso,
-      agregacion: { tipo: 'ponderado' },
-      hijos: c.evaluaciones.map((e) => ({
-        tipo: 'evaluacion',
-        id: e.id,
-        nombre: e.nombre,
-        peso: e.peso,
-        nota: e.nota,
-      })),
-    })),
+    hijos: [
+      ...grupos.map(
+        (g): Nodo => ({
+          tipo: 'grupo',
+          id: g.id,
+          nombre: g.nombre,
+          peso: g.peso,
+          agregacion: { tipo: 'ponderado' },
+          hijos: curso.componentes.filter((c) => c.grupoId === g.id).map(nodoComp),
+        }),
+      ),
+      // Componentes sin grupo (o con un grupo que ya no existe) cuelgan de la raíz.
+      ...curso.componentes.filter((c) => !c.grupoId || !ids.has(c.grupoId)).map(nodoComp),
+    ],
   }
 }
 

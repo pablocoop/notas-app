@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, Check, Plus, TriangleAlert, Ungroup } from 'lucide-react'
 import { resumir } from '@notas/shared'
 import { useCursos } from '../../store/cursos'
-import { cursoANodo, cursoSchema, esRepartoIgual, repartirIgual, type Componente, type Curso, type Evaluacion } from '../../types/curso'
+import { cursoANodo, cursoSchema, type Componente, type Curso, type Grupo } from '../../types/curso'
 import { PRESETS_ESCALA, presetDe } from '../../lib/escalas'
-import { fmtPct, nuevoId } from '../../lib/formato'
+import { nuevoId } from '../../lib/formato'
+import { asignarGrupo, bloques, eliminarGrupo, pesosFinalesComponentes, sumaGrupo, sumaNotaFinal } from '../../lib/grupos'
 import { PLANTILLAS, cursoVacio } from '../../lib/plantillas'
 import { CampoNumero } from '../../components/ui/CampoNumero'
-import { NotaInput } from '../../components/ui/NotaInput'
+import { SumaPorcentaje, TarjetaComponente } from './TarjetaComponente'
 
 export function EditorCurso() {
   const { id } = useParams()
@@ -26,12 +27,47 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
 
   const e = curso.escala
   const resumen = useMemo(() => resumir(cursoANodo(curso), e), [curso, e])
-  const suma = curso.componentes.reduce((a, c) => a + c.peso, 0)
+  const suma = sumaNotaFinal(curso)
   const sumaOk = Math.abs(suma - 100) <= 0.01
+  const finales = pesosFinalesComponentes(curso)
 
   const set = (parcial: Partial<Curso>) => setCurso((c) => ({ ...c, ...parcial }))
   const setComp = (compId: string, fn: (c: Componente) => Componente) =>
     setCurso((c) => ({ ...c, componentes: c.componentes.map((x) => (x.id === compId ? fn(x) : x)) }))
+  const setGrupo = (grupoId: string, parcial: Partial<Grupo>) =>
+    setCurso((c) => ({ ...c, grupos: c.grupos.map((g) => (g.id === grupoId ? { ...g, ...parcial } : g)) }))
+  const quitarComponente = (compId: string) =>
+    setCurso((c) => {
+      const componentes = c.componentes.filter((x) => x.id !== compId)
+      // Un grupo que queda vacío se elimina.
+      return { ...c, componentes, grupos: c.grupos.filter((g) => componentes.some((x) => x.grupoId === g.id)) }
+    })
+  const agregarComponente = (grupoId: string | null) =>
+    setCurso((c) => {
+      const hermanos = grupoId ? c.componentes.filter((x) => x.grupoId === grupoId) : []
+      const libre = grupoId ? 100 - sumaGrupo(c, grupoId) : 100 - sumaNotaFinal(c)
+      const peso = libre > 0.01 ? libre : grupoId ? 100 / (hermanos.length + 1) : 0
+      const nuevo: Componente = { id: nuevoId(), nombre: '', peso, grupoId, evaluaciones: [{ id: nuevoId(), nombre: 'E1', peso: 100, nota: null }] }
+      // Dentro de un grupo, se inserta después de su último componente.
+      const ultimo = grupoId ? c.componentes.map((x) => x.grupoId).lastIndexOf(grupoId) : -1
+      const componentes = ultimo >= 0 ? [...c.componentes.slice(0, ultimo + 1), nuevo, ...c.componentes.slice(ultimo + 1)] : [...c.componentes, nuevo]
+      return { ...c, componentes }
+    })
+
+  // Función (no componente) para que React no remonte las tarjetas en cada tecla.
+  const tarjeta = (comp: Componente) => (
+    <TarjetaComponente
+      key={comp.id}
+      comp={comp}
+      grupos={curso.grupos}
+      pesoFinal={finales[comp.id] ?? 0}
+      pesosEfectivos={resumen.pesosEfectivos}
+      escala={e}
+      onCambio={(fn) => setComp(comp.id, fn)}
+      onEliminar={() => quitarComponente(comp.id)}
+      onMover={(destino) => setCurso((c) => asignarGrupo(c, comp.id, destino))}
+    />
+  )
 
   const guardar = () => {
     const errs: string[] = []
@@ -45,6 +81,10 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
         if (ev.nota !== null && (ev.nota < e.min || ev.nota > e.max))
           errs.push(`La nota de «${ev.nombre}» (${ev.nota}) queda fuera de la nueva escala.`)
       })
+    })
+    curso.grupos.forEach((g) => {
+      if (g.peso <= 0) errs.push(`El grupo «${g.nombre || 'Sin nombre'}» debe pesar más de 0 %.`)
+      if (!curso.componentes.some((c) => c.grupoId === g.id)) errs.push(`El grupo «${g.nombre || 'Sin nombre'}» no tiene componentes.`)
     })
     if (curso.notaObjetivo < e.min || curso.notaObjetivo > e.max) errs.push('La nota objetivo debe estar dentro de la escala.')
     const parsed = cursoSchema.safeParse({ ...curso, nombre: curso.nombre.trim() })
@@ -125,7 +165,12 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
         <div>
           <h2 className="text-lg font-semibold">Componentes y ponderaciones</h2>
           <p className="text-sm text-tenue">
-            Cada componente pesa un % de la nota final, y cada evaluación un % de su componente (por defecto, partes iguales). Si ya rendiste alguna, escribe su nota; deja el campo vacío si está pendiente.
+            Cada componente pesa un % de la nota final, y cada evaluación un % de su componente (por defecto, partes iguales). Si ya rendiste alguna, escribe su nota; deja
+            el campo vacío si está pendiente.
+          </p>
+          <p className="mt-1 text-sm text-tenue">
+            Opcional: usa el selector <span className="font-medium text-tinta">Grupo</span> para reunir componentes en una nota parcial (p. ej. «Nota Controles» = Controles +
+            Examen). Al agrupar se conserva lo que pesa cada uno en la nota final.
           </p>
         </div>
         {esNuevo && (
@@ -135,7 +180,7 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
             value=""
             onChange={(ev) => {
               const p = PLANTILLAS.find((x) => x.id === ev.target.value)
-              if (p) set({ componentes: p.crear() })
+              if (p) set(p.crear())
             }}
           >
             <option value="">Usar plantilla…</option>
@@ -150,122 +195,67 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
         }`}
       >
         {sumaOk ? <Check className="size-4" aria-hidden /> : <TriangleAlert className="size-4" aria-hidden />}
-        Suma de componentes: {suma.toLocaleString('es-CL')} %{sumaOk ? '' : ' (debería ser 100 %)'}
+        Suma de la nota final: {Number(suma.toFixed(2)).toLocaleString('es-CL')} %{sumaOk ? '' : ' (debería ser 100 %)'}
       </p>
 
       <div className="mt-4 space-y-3">
-        {curso.componentes.map((c) => {
-          const sumaEv = c.evaluaciones.reduce((a, x) => a + x.peso, 0)
-          const sumaEvOk = Math.abs(sumaEv - 100) <= 0.01
-          const setEvs = (fn: (evs: Evaluacion[]) => Evaluacion[]) => setComp(c.id, (comp) => ({ ...comp, evaluaciones: fn(comp.evaluaciones) }))
-          const setEv = (evId: string, parcial: Partial<Evaluacion>) => setEvs((evs) => evs.map((y) => (y.id === evId ? { ...y, ...parcial } : y)))
-          return (
-            <div key={c.id} className="rounded-xl border border-linea bg-white">
-              <div className="flex items-center gap-2 border-b border-linea bg-papel/60 p-3">
+        {bloques(curso).map((b) =>
+          b.tipo === 'componente' ? (
+            tarjeta(b.componente)
+          ) : (
+            <div key={b.grupo.id} className="rounded-2xl border-2 border-dashed border-acento/30 bg-acento-suave/40 p-2 sm:p-3">
+              <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
+                <span className="rounded bg-acento px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Grupo</span>
                 <input
-                  className="campo font-medium"
-                  aria-label="Nombre del componente"
-                  value={c.nombre}
-                  placeholder="Componente"
-                  onChange={(ev) => setComp(c.id, (x) => ({ ...x, nombre: ev.target.value }))}
+                  className="campo min-w-0 flex-1 basis-40 font-semibold"
+                  aria-label="Nombre del grupo"
+                  value={b.grupo.nombre}
+                  placeholder="Nombre del grupo"
+                  onChange={(ev) => setGrupo(b.grupo.id, { nombre: ev.target.value })}
                 />
-                <CampoNumero className="w-28 shrink-0" valor={c.peso} sufijo="%" etiqueta={`Peso de ${c.nombre} en la nota final`} onCambio={(v) => setComp(c.id, (x) => ({ ...x, peso: v }))} />
+                <div className="flex items-center gap-1.5">
+                  <CampoNumero
+                    className="w-24 shrink-0"
+                    valor={b.grupo.peso}
+                    sufijo="%"
+                    etiqueta={`Peso de ${b.grupo.nombre} en la nota final`}
+                    onCambio={(v) => setGrupo(b.grupo.id, { peso: v })}
+                  />
+                  <span className="text-xs text-tenue">de la final</span>
+                </div>
                 <button
-                  className="btn-icono shrink-0"
-                  aria-label={`Quitar ${c.nombre}`}
-                  onClick={() => set({ componentes: curso.componentes.filter((x) => x.id !== c.id) })}
+                  className="btn-icono ml-auto shrink-0"
+                  aria-label={`Deshacer grupo ${b.grupo.nombre}`}
+                  title="Deshacer grupo (los componentes conservan su peso en la nota final)"
+                  onClick={() => setCurso((c) => eliminarGrupo(c, b.grupo.id))}
                 >
-                  <Trash2 className="size-4" />
+                  <Ungroup className="size-4" />
                 </button>
               </div>
-
-              {c.evaluaciones.length > 0 && (
-                <div className="hidden gap-2 px-3 pt-2 text-[11px] font-medium uppercase tracking-wide text-tenue sm:flex">
-                  <span className="flex-1">Evaluación</span>
-                  <span className="w-24 text-right" title="Porcentaje dentro del componente">% del comp.</span>
-                  <span className="w-20 text-right">Nota</span>
-                  <span className="w-20 text-right">En la final</span>
-                  <span className="w-8" />
-                </div>
-              )}
-              <ul className="divide-y divide-linea">
-                {c.evaluaciones.map((ev) => (
-                  <li key={ev.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                    <input
-                      className="campo min-w-0 flex-1 basis-full sm:basis-0"
-                      aria-label="Nombre de la evaluación"
-                      value={ev.nombre}
-                      placeholder="Evaluación"
-                      onChange={(x) => setEv(ev.id, { nombre: x.target.value })}
-                    />
-                    <CampoNumero
-                      className="w-24 shrink-0"
-                      valor={ev.peso}
-                      sufijo="%"
-                      etiqueta={`Porcentaje de ${ev.nombre} dentro de ${c.nombre}`}
-                      onCambio={(v) => setEv(ev.id, { peso: v })}
-                    />
-                    <NotaInput
-                      className="shrink-0"
-                      valor={ev.nota}
-                      escala={e}
-                      etiqueta={`Nota de ${ev.nombre} (opcional)`}
-                      placeholder="nota"
-                      onCambio={(n) => setEv(ev.id, { nota: n })}
-                    />
-                    <span className="tabular shrink-0 text-right text-xs text-tenue sm:w-20" title="Peso efectivo en la nota final">
-                      = {fmtPct(resumen.pesosEfectivos[ev.id] ?? 0, 1)}
-                      <span className="sm:hidden"> de la final</span>
-                    </span>
-                    <button
-                      className="btn-icono ml-auto shrink-0 sm:ml-0"
-                      aria-label={`Quitar ${ev.nombre}`}
-                      onClick={() => setEvs((evs) => (esRepartoIgual(evs) ? repartirIgual(evs.filter((y) => y.id !== ev.id)) : evs.filter((y) => y.id !== ev.id)))}
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                <button
-                  className="inline-flex items-center gap-1 text-sm font-medium text-acento hover:underline"
-                  onClick={() =>
-                    setEvs((evs) => {
-                      const nueva: Evaluacion = { id: nuevoId(), nombre: `${c.nombre.slice(0, 1) || 'E'}${evs.length + 1}`, peso: 100 / (evs.length + 1), nota: null }
-                      // Si estaban en partes iguales, se mantiene el reparto igual.
-                      return esRepartoIgual(evs) ? repartirIgual([...evs, nueva]) : [...evs, nueva]
-                    })
-                  }
-                >
-                  <Plus className="size-4" aria-hidden /> Evaluación
+              <div className="space-y-2">
+                {b.componentes.map(tarjeta)}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-2">
+                <button className="inline-flex items-center gap-1 text-sm font-medium text-acento hover:underline" onClick={() => agregarComponente(b.grupo.id)}>
+                  <Plus className="size-4" aria-hidden /> Componente en este grupo
                 </button>
-                {c.evaluaciones.length > 0 && (
-                  <span className={`inline-flex items-center gap-2 text-xs ${sumaEvOk ? 'text-tenue' : 'font-medium text-meta'}`}>
-                    {!sumaEvOk && <TriangleAlert className="size-3.5" aria-hidden />}
-                    Suma: {Number(sumaEv.toFixed(2)).toLocaleString('es-CL')} %
-                    {!sumaEvOk && (
-                      <button className="rounded border border-meta/40 px-1.5 py-0.5 font-medium hover:bg-meta-suave" onClick={() => setEvs(repartirIgual)}>
-                        Repartir igual
-                      </button>
-                    )}
-                  </span>
+                {b.componentes.length > 0 && (
+                  <SumaPorcentaje
+                    suma={sumaGrupo(curso, b.grupo.id)}
+                    texto="Componentes del grupo"
+                    onRepartir={() =>
+                      setCurso((c) => ({
+                        ...c,
+                        componentes: c.componentes.map((k) => (k.grupoId === b.grupo.id ? { ...k, peso: 100 / b.componentes.length } : k)),
+                      }))
+                    }
+                  />
                 )}
               </div>
             </div>
-          )
-        })}
-        <button
-          className="btn-sec w-full justify-center border-dashed"
-          onClick={() =>
-            set({
-              componentes: [
-                ...curso.componentes,
-                { id: nuevoId(), nombre: '', peso: Math.max(0, 100 - suma), evaluaciones: [{ id: nuevoId(), nombre: 'E1', peso: 100, nota: null }] },
-              ],
-            })
-          }
-        >
+          ),
+        )}
+        <button className="btn-sec w-full justify-center border-dashed" onClick={() => agregarComponente(null)}>
           <Plus className="size-4" aria-hidden /> Agregar componente
         </button>
       </div>
