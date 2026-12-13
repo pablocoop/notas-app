@@ -1,8 +1,17 @@
-import { redondear, type Escala } from '@notas/shared'
+import { redondear, truncar, type Escala } from '@notas/shared'
 
 const LOCALE = 'es-CL'
 
-/** Formatea una nota ya redondeada según la escala (coma decimal). */
+/**
+ * Valor intermedio (promedios, piso, techo, referencias): con un decimal más que la
+ * escala (2 en 1,0–7,0), truncado, nunca redondeado. 3,946 → «3,94» · 4,2 → «4,2».
+ */
+export function fmtCalculo(valor: number, escala: Escala): string {
+  const d = escala.decimales + 1
+  return truncar(valor, d).toLocaleString(LOCALE, { minimumFractionDigits: Math.min(1, d), maximumFractionDigits: d })
+}
+
+/** Nota de la escala (notas de evaluaciones, meta) o nota final ya redondeada una sola vez. */
 export function fmtNota(valor: number, escala: Escala): string {
   return redondear(valor, escala).toLocaleString(LOCALE, {
     minimumFractionDigits: escala.decimales,

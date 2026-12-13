@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimar, objetivoEfectivo, redondear, resumir, simular, techo, type Escala, type Nodo } from '../index'
+import { estimar, objetivoEfectivo, redondear, resumir, simular, techo, truncar, type Escala, type Nodo } from '../index'
 
 const CHILE: Escala = { min: 1, max: 7, aprobacion: 4, decimales: 1, redondeo: 'half-up' }
 
@@ -17,12 +17,24 @@ const ejemplo = (): Nodo =>
   ])
 
 describe('redondeo', () => {
-  it('half-up con épsilon', () => {
+  it('se aplica una sola vez, desde 2 decimales: 3,95 → 4,0 · 3,90 → 3,9', () => {
     expect(redondear(3.95, CHILE)).toBe(4.0)
-    expect(redondear(3.9499999999, CHILE)).toBe(4.0)
+    expect(redondear(3.9, CHILE)).toBe(3.9)
     expect(redondear(3.94, CHILE)).toBe(3.9)
+    expect(redondear(3.9499999999, CHILE)).toBe(4.0) // 3,95 con error de punto flotante
   })
-  it('truncar', () => {
+  it('no es acumulable: 3,946 no pasa por 3,95', () => {
+    expect(redondear(3.946, CHILE)).toBe(3.9)
+    expect(redondear(3.9449, CHILE)).toBe(3.9)
+    expect(redondear(4.0499, CHILE)).toBe(4.0)
+  })
+  it('truncar intermedios a 2 decimales', () => {
+    expect(truncar(3.946, 2)).toBe(3.94)
+    expect(truncar(3.95, 2)).toBe(3.95)
+    expect(truncar(2.28, 2)).toBe(2.28)
+    expect(truncar(-0.356, 2)).toBe(-0.35)
+  })
+  it('modo truncar', () => {
     expect(redondear(3.99, { ...CHILE, redondeo: 'truncar' })).toBe(3.9)
   })
   it('techo', () => {

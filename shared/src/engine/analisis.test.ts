@@ -20,7 +20,8 @@ describe('análisis de escenarios (ejemplo §7, meta 4,0)', () => {
 
   it('pendientes ordenadas por peso, con referencia por componente', () => {
     expect(a.pendientes.map((p) => p.id)).toEqual(['EX', 'S2', 'C3'])
-    expect(a.pendientes.map((p) => p.referencia)).toEqual([4.2, 3.8, 4.6]) // EX: general · S2: S1 · C3: prom(C1,C2)
+    // EX: promedio general · S2: S1 · C3: prom(C1, C2). Exactas: no se redondean.
+    ;[4.2, 3.8, 4.6].forEach((r, i) => expect(a.pendientes[i].referencia).toBeCloseTo(r, 10))
   })
   it('parejo = 3,8 en todo', () => expect(esc.parejo.valores).toEqual({ EX: 3.8, S2: 3.8, C3: 3.8 }))
   it('tendencia = referencia − 0,3/0,4', () => {
@@ -35,6 +36,18 @@ describe('análisis de escenarios (ejemplo §7, meta 4,0)', () => {
     }
     expect(esc['mayor-peso'].viabilidad).toBe('muy-viable')
   })
+  it('referencia con más decimales: no se redondea antes de usarla', () => {
+    // C1 4,5 · C2 4,8 → referencia 4,65 (no 4,7); «priorizar» sube hasta 4,6 (sin pasarla)
+    const r = analizar(
+      grupo('raiz', 1, [grupo('c', 50, [ev('C1', 1, 4.5), ev('C2', 1, 4.8), ev('C3', 1, null)]), grupo('e', 50, [ev('EX', 1, null)])]),
+      CHILE,
+      { objetivo: 4.6 },
+    )
+    if (r.estado !== 'abierto') throw new Error('esperaba abierto')
+    expect(r.pendientes.find((p) => p.id === 'C3')!.referencia).toBeCloseTo(4.65, 10)
+    for (const e of r.escenarios) expect(e.final).toBeGreaterThanOrEqual(r.objetivoEfectivo - 1e-9)
+  })
+
   it('mínimo crítico: si lo demás sale 7,0', () => {
     // EX: (3,95 − 1,68 − 0,3·7)/0,3 = 0,57 → se acota a la mínima de la escala
     expect(a.pendientes[0].minimoCritico).toBe(1)

@@ -1,9 +1,9 @@
 import { useMemo, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Equal, Sparkles, SlidersHorizontal } from 'lucide-react'
-import { analizar, redondear, type Escala, type Escenario, type IdEscenario, type PendienteAnalizada, type Viabilidad } from '@notas/shared'
+import { analizar, type Escala, type Escenario, type IdEscenario, type PendienteAnalizada, type Viabilidad } from '@notas/shared'
 import { simulacionDe, useCursos } from '../../store/cursos'
 import { cursoANodo, type Curso } from '../../types/curso'
-import { fmtNota, fmtPct } from '../../lib/formato'
+import { fmtCalculo, fmtNota, fmtPct } from '../../lib/formato'
 import { CLASES_TONO, type Tono } from '../../lib/estado'
 
 const INFO: Record<IdEscenario, { titulo: string; descripcion: string }> = {
@@ -133,7 +133,8 @@ function TarjetaEscenario(props: {
       <ul className="mt-3 space-y-2">
         {pendientes.map((p) => {
           const valor = esc.valores[p.id]
-          const dif = Math.round((valor - p.referencia) * 10 ** e.decimales) / 10 ** e.decimales
+          // Diferencia con tu referencia exacta (intermedio: sin redondear).
+          const dif = Math.abs(valor - p.referencia) < 1e-9 ? 0 : valor - p.referencia
           const n = nombres.get(p.id)
           return (
             <li key={p.id} className="text-sm">
@@ -143,9 +144,9 @@ function TarjetaEscenario(props: {
                 </span>
                 <span className="tabular shrink-0 font-semibold">
                   {fmtNota(valor, e)}
-                  <span className={`ml-1 inline-flex items-center text-xs font-normal ${dif > 0 ? 'text-meta' : 'text-ok'}`} title={`Tu referencia: ${fmtNota(p.referencia, e)}`}>
+                  <span className={`ml-1 inline-flex items-center text-xs font-normal ${dif > 0 ? 'text-meta' : 'text-ok'}`} title={`Tu referencia: ${fmtCalculo(p.referencia, e)}`}>
                     {dif > 0 ? <ArrowUp className="size-3" aria-hidden /> : dif < 0 ? <ArrowDown className="size-3" aria-hidden /> : <Equal className="size-3" aria-hidden />}
-                    {dif !== 0 && fmtNota(Math.abs(dif), e)}
+                    {dif !== 0 && fmtCalculo(Math.abs(dif), e)}
                   </span>
                 </span>
               </div>
@@ -161,7 +162,8 @@ function TarjetaEscenario(props: {
 
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
         <span className="text-xs text-tenue">
-          Final: <strong className="tabular text-sm text-tinta">{fmtNota(redondear(esc.final, e), e)}</strong> · máx. exigida {fmtNota(esc.maxima, e)}
+          Final: <strong className="tabular text-sm text-tinta">{fmtNota(esc.final, e)}</strong> <span className="tabular">({fmtCalculo(esc.final, e)})</span> · máx.
+          exigida {fmtNota(esc.maxima, e)}
         </span>
         <button className="btn-sec" onClick={onUsar}>
           <SlidersHorizontal className="size-4" aria-hidden /> Usar en el simulador
@@ -200,7 +202,7 @@ function Importancia({ pendientes, nombres, escala: e, meta }: { pendientes: Pen
                   </td>
                   <td className="tabular px-2 py-2 text-right">{fmtPct(p.alfa, 1)}</td>
                   <td className="tabular px-2 py-2 text-right">+{p.aportePorPaso.toLocaleString('es-CL', { maximumFractionDigits: 3 })}</td>
-                  <td className="tabular px-2 py-2 text-right">{fmtNota(p.referencia, e)}</td>
+                  <td className="tabular px-2 py-2 text-right">{fmtCalculo(p.referencia, e)}</td>
                   <td className={`tabular px-4 py-2 text-right ${critico ? 'font-semibold text-meta' : 'text-tenue'}`}>
                     {p.minimoCritico > e.max ? 'no alcanza' : fmtNota(p.minimoCritico, e)}
                   </td>

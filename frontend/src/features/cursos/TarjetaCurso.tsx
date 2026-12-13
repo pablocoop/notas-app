@@ -3,7 +3,7 @@ import { Lock } from 'lucide-react'
 import type { ResultadoEstimacion } from '@notas/shared'
 import { simulacionDe, useCursos } from '../../store/cursos'
 import { CLASES_TONO, ETIQUETA_TONO, bloqueosVigentes, estadoCurso, proyeccion, tonoDe } from '../../lib/estado'
-import { fmtNota, fmtPct } from '../../lib/formato'
+import { fmtCalculo, fmtNota, fmtPct } from '../../lib/formato'
 import { bloques, pesosFinalesComponentes } from '../../lib/grupos'
 import type { Componente, Curso } from '../../types/curso'
 
@@ -74,7 +74,7 @@ export function TarjetaCurso({ curso }: { curso: Curso }) {
             </span>
           )}
         </span>
-        <span className="tabular shrink-0 text-tenue">{prom === null ? 'pendiente' : `prom. ${fmtNota(prom, e)}`}</span>
+        <span className="tabular shrink-0 text-tenue">{prom === null ? 'pendiente' : `prom. ${fmtCalculo(prom, e)}`}</span>
       </li>
     )
   }
@@ -126,7 +126,7 @@ export function TarjetaCurso({ curso }: { curso: Curso }) {
         <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
           <div>
             <dt className="text-tenue">Promedio actual</dt>
-            <dd className="tabular text-base font-medium">{parcial === null ? '—' : fmtNota(parcial, e)}</dd>
+            <dd className="tabular text-base font-medium">{parcial === null ? '—' : fmtCalculo(parcial, e)}</dd>
             <dd className="text-tenue">avance {fmtPct(avance)}</dd>
           </div>
           <div>

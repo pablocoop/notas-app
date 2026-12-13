@@ -3,7 +3,7 @@ import { Lock, LockOpen, RotateCcw, Target } from 'lucide-react'
 import { objetivoEfectivo, type Escala, type ResultadoEstimacion } from '@notas/shared'
 import { simulacionDe, useCursos } from '../../store/cursos'
 import type { Curso } from '../../types/curso'
-import { fmtNota, fmtPct } from '../../lib/formato'
+import { fmtCalculo, fmtNota, fmtPct } from '../../lib/formato'
 import { CLASES_TONO, COLOR_TONO, proyeccion, tonoDe, type Tono } from '../../lib/estado'
 import { SliderNota } from '../../components/ui/SliderNota'
 import { EncabezadoComponente, PorBloques } from '../cursos/PorBloques'
@@ -212,10 +212,11 @@ function BarraFinal(props: { escala: Escala; piso: number; techo: number; objeti
     <div className="mt-4">
       <div className="mb-1 flex justify-between text-xs">
         <span>
-          Nota final proyectada: <strong className="tabular text-base">{fmtNota(final, e)}</strong>
+          Nota final proyectada: <strong className="tabular text-base">{fmtNota(final, e)}</strong>{' '}
+          <span className="tabular opacity-80" title="Valor calculado (2 decimales), antes del redondeo final">({fmtCalculo(final, e)})</span>
         </span>
         <span className="tabular opacity-80">
-          rango posible {fmtNota(piso, e)} – {fmtNota(techo, e)}
+          rango posible {fmtCalculo(piso, e)} – {fmtCalculo(techo, e)}
         </span>
       </div>
       <div className="relative h-3 rounded-full bg-white/70" aria-hidden>

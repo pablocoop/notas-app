@@ -19,7 +19,7 @@ export interface PendienteAnalizada {
   nombre?: string
   /** Peso efectivo en la nota final (0..1). */
   alfa: number
-  /** Tu referencia para esta evaluación. */
+  /** Tu referencia para esta evaluación (exacta, sin redondear). */
   referencia: number
   /** Nota mínima que basta aquí si todas las demás pendientes salen con la máxima. */
   minimoCritico: number
@@ -83,7 +83,8 @@ export function analizar(raiz: Nodo, escala: Escala, req: { objetivo: number; co
 
   const f = 10 ** escala.decimales
   const paso = 1 / f
-  const enGrilla = (v: number) => Math.round(v * f) / f
+  // Mayor nota de la escala que no supera v (para no exigir más que tu referencia).
+  const bajoGrilla = (v: number) => Math.floor(v * f + EPS) / f
   const T = objetivoEfectivo(req.objetivo, escala, req.considerarRedondeo ?? true)
   const piso = K + A * escala.min
   const techoFinal = K + A * escala.max
@@ -92,7 +93,8 @@ export function analizar(raiz: Nodo, escala: Escala, req: { objetivo: number; co
     const hermanas = rendidas.filter((x) => x.padre === h.padre)
     const peso = hermanas.reduce((a, x) => a + x.alfa, 0)
     const r = peso > EPS ? hermanas.reduce((a, x) => a + x.alfa * (x.nota as number), 0) / peso : general
-    return acotar(enGrilla(r), escala.min, escala.max)
+    // Exacta: los cálculos intermedios no se redondean.
+    return acotar(r, escala.min, escala.max)
   }
 
   const pendientes: PendienteAnalizada[] = pend
@@ -146,7 +148,7 @@ export function analizar(raiz: Nodo, escala: Escala, req: { objetivo: number; co
   const priorizar = (orden: PendienteAnalizada[]) => {
     const v: Record<string, number> = Object.fromEntries(orden.map((p) => [p.id, escala.min]))
     let acumulado = K + A * escala.min
-    for (const tope of [(p: PendienteAnalizada) => Math.max(p.referencia, escala.min), () => escala.max]) {
+    for (const tope of [(p: PendienteAnalizada) => Math.max(bajoGrilla(p.referencia), escala.min), () => escala.max]) {
       for (const p of orden) {
         const falta = T - acumulado
         if (falta <= EPS) return v
