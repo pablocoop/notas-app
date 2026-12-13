@@ -27,7 +27,9 @@ export function Simulador({ curso }: { curso: Curso }) {
 
   const { resumen, estimacion, valores, final } = calculo
   const tono = tonoDe(estimacion, curso)
-  const hayBloqueos = Object.keys(sim.bloqueos).length > 0
+  const nFijadas = Object.keys(valores).filter((id) => sim.bloqueos[id] !== undefined).length
+  const nPendientes = Object.keys(valores).length
+  const hayBloqueos = nFijadas > 0
   const hayPendientes = curso.componentes.some((c) => c.evaluaciones.some((ev) => ev.nota === null))
   const alcanzaObjetivo = final >= objetivoEfectivo(curso.notaObjetivo, e, sim.considerarRedondeo) - 1e-9
 
@@ -82,10 +84,15 @@ export function Simulador({ curso }: { curso: Curso }) {
 
       {/* Evaluaciones */}
       {hayPendientes && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-tenue">
             Mueve una barra para fijar una nota hipotética; las demás se ajustan solas. <Lock className="inline size-3.5" aria-hidden /> = fijada.
           </p>
+          {hayBloqueos && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-acento-suave px-2 py-1 text-xs text-acento">
+              <Lock className="size-3" aria-hidden /> {nFijadas} fijada{nFijadas === 1 ? '' : 's'} · {nPendientes - nFijadas} por calcular
+            </span>
+          )}
           <button onClick={() => limpiarBloqueos(curso.id)} disabled={!hayBloqueos} className="btn-sec shrink-0">
             <RotateCcw className="size-4" aria-hidden /> Liberar todas
           </button>

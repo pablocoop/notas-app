@@ -17,19 +17,27 @@ function promedioComponente(c: Componente): number | null {
   return peso > 0 ? rendidas.reduce((a, e) => a + e.peso * (e.nota as number), 0) / peso : rendidas.reduce((a, e) => a + (e.nota as number), 0) / rendidas.length
 }
 
-function textoNecesaria(r: ResultadoEstimacion, curso: Curso): { valor: string; detalle: string } {
+function textoNecesaria(r: ResultadoEstimacion, curso: Curso, nFijadas: number): { titulo: string; valor: string; detalle: string } {
   const e = curso.escala
   switch (r.estado) {
     case 'alcanzable':
-      return { valor: fmtNota(r.requerida, e), detalle: 'en cada pendiente' }
+      return {
+        titulo: 'Nota mínima necesaria',
+        valor: fmtNota(r.requerida, e),
+        detalle: nFijadas > 0 ? `en ${Object.keys(r.requeridas).length === 1 ? 'la evaluación' : `las ${Object.keys(r.requeridas).length}`} sin fijar` : 'en cada evaluación pendiente',
+      }
     case 'asegurado':
-      return { valor: fmtNota(e.min, e), detalle: 'ya está asegurada' }
+      return { titulo: 'Nota mínima necesaria', valor: fmtNota(e.min, e), detalle: 'la meta ya está asegurada' }
     case 'inalcanzable':
-      return { valor: '—', detalle: `máx. posible ${fmtNota(r.maximoAlcanzable, e)}` }
+      return { titulo: 'Nota mínima necesaria', valor: '—', detalle: `no alcanza: máx. posible ${fmtNota(r.maximoAlcanzable, e)}` }
     case 'sin-pendientes':
-      return { valor: '—', detalle: 'nada pendiente' }
+      return nFijadas > 0
+        ? { titulo: 'Final simulada', valor: fmtNota(r.notaFinal, e), detalle: 'con todas las pendientes fijadas' }
+        : { titulo: 'Nota final', valor: fmtNota(r.notaFinal, e), detalle: 'no quedan evaluaciones pendientes' }
   }
 }
+
+const COLOR_TEXTO: Record<string, string> = { ok: 'text-ok', meta: 'text-meta', mal: 'text-mal', neutro: 'text-tinta' }
 
 export function TarjetaCurso({ curso }: { curso: Curso }) {
   const sim = useCursos((s) => simulacionDe(s, curso.id))
@@ -39,10 +47,20 @@ export function TarjetaCurso({ curso }: { curso: Curso }) {
   // Mínima necesaria: sin notas fijadas. Simulada: con lo fijado en el simulador.
   const base = estadoCurso(curso, {}, sim.considerarRedondeo)
   const conFijadas = proyeccion(curso, fijadas, sim.considerarRedondeo)
-  // La etiqueta describe la situación real (sin notas fijadas); la simulada se colorea aparte.
+  // Etiqueta: situación real (sin notas fijadas).
   const tono = tonoDe(base.estimacion, curso)
+  // Principal: lo que necesitas en lo que queda sin fijar (cambia al fijar notas).
+  const tonoSim = tonoDe(conFijadas.estimacion, curso)
+  const principal = textoNecesaria(conFijadas.estimacion, curso, nFijadas)
+  const sinSimular = textoNecesaria(base.estimacion, curso, 0)
   const simuladaAlcanza = conFijadas.final >= objetivoEfectivo(curso.notaObjetivo, e, sim.considerarRedondeo) - 1e-9
-  const necesaria = textoNecesaria(base.estimacion, curso)
+  // Promedio simulado: lo rendido más lo fijado en el simulador.
+  const { parcial, avance, pesosEfectivos } = base.resumen
+  const pesoFijado = Object.keys(fijadas).reduce((acc, id) => acc + (pesosEfectivos[id] ?? 0), 0)
+  const sumaFijada = Object.entries(fijadas).reduce((acc, [id, v]) => acc + (pesosEfectivos[id] ?? 0) * v, 0)
+  const promedioSimulado = avance + pesoFijado > 1e-9 ? ((parcial ?? 0) * avance + sumaFijada) / (avance + pesoFijado) : null
+  const nPendientes = curso.componentes.reduce((acc, c) => acc + c.evaluaciones.filter((x) => x.nota === null).length, 0)
+  const nPorCalcular = nPendientes - nFijadas
   const finales = pesosFinalesComponentes(curso)
   const fijadasPorComp = (c: Componente) => c.evaluaciones.filter((x) => x.id in fijadas).length
   const nEval = curso.componentes.reduce((a, c) => a + c.evaluaciones.length, 0)
@@ -98,33 +116,51 @@ export function TarjetaCurso({ curso }: { curso: Curso }) {
         )}
       </ul>
 
-      <dl className="mt-auto grid grid-cols-3 gap-2 border-t border-linea pt-3 text-xs">
-        <div>
-          <dt className="text-tenue">Promedio actual</dt>
-          <dd className="tabular text-lg font-semibold">{base.resumen.parcial === null ? '—' : fmtNota(base.resumen.parcial, e)}</dd>
-          <dd className="text-tenue">avance {fmtPct(base.resumen.avance)}</dd>
-        </div>
-        <div>
-          <dt className="text-tenue">Mínima necesaria</dt>
-          <dd className="tabular text-lg font-semibold">{necesaria.valor}</dd>
-          <dd className="text-tenue">{necesaria.detalle}</dd>
-        </div>
-        <div>
-          <dt className="text-tenue">Final simulada</dt>
-          <dd className={`tabular text-lg font-semibold ${nFijadas > 0 ? (simuladaAlcanza ? 'text-ok' : 'text-mal') : ''}`} title={simuladaAlcanza ? 'Alcanza la meta' : 'No alcanza la meta'}>
-            {fmtNota(redondear(conFijadas.final, e), e)}
-          </dd>
-          <dd className={nFijadas > 0 ? 'inline-flex items-center gap-1 font-medium text-acento' : 'text-tenue'}>
-            {nFijadas > 0 ? (
-              <>
-                <Lock className="size-3" aria-hidden /> {nFijadas} fijada{nFijadas === 1 ? '' : 's'}
-              </>
-            ) : (
-              'sin notas fijadas'
-            )}
-          </dd>
-        </div>
-      </dl>
+      <div className="mt-auto border-t border-linea pt-3">
+        <p className="text-xs text-tenue">{principal.titulo}</p>
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className={`tabular text-3xl font-semibold leading-tight ${COLOR_TEXTO[tonoSim]}`}>{principal.valor}</span>
+          <span className="text-xs text-tenue">{principal.detalle}</span>
+        </p>
+        {nFijadas > 0 && sinSimular.valor !== principal.valor && (
+          <p className="text-xs text-tenue">
+            Sin simular: <span className="tabular font-medium text-tinta">{sinSimular.valor}</span> {sinSimular.detalle}
+          </p>
+        )}
+
+        <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <dt className="text-tenue">Promedio actual</dt>
+            <dd className="tabular text-base font-medium">{parcial === null ? '—' : fmtNota(parcial, e)}</dd>
+            <dd className="text-tenue">avance {fmtPct(avance)}</dd>
+          </div>
+          {nFijadas > 0 ? (
+            <div>
+              <dt className="text-tenue">Promedio simulado</dt>
+              <dd className="tabular text-base font-medium">{promedioSimulado === null ? '—' : fmtNota(promedioSimulado, e)}</dd>
+              <dd className="text-tenue">
+                final proyectada{' '}
+                <span className={`tabular font-medium ${simuladaAlcanza ? 'text-ok' : 'text-mal'}`}>{fmtNota(redondear(conFijadas.final, e), e)}</span>
+              </dd>
+            </div>
+          ) : (
+            <div>
+              <dt className="text-tenue">Por rendir</dt>
+              <dd className="tabular text-base font-medium">{fmtPct(1 - avance)}</dd>
+              <dd className="text-tenue">
+                {nPendientes} evaluaci{nPendientes === 1 ? 'ón' : 'ones'}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {nFijadas > 0 && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-acento-suave px-2 py-1 text-xs text-acento">
+            <Lock className="size-3" aria-hidden />
+            Simulación: {nFijadas} fijada{nFijadas === 1 ? '' : 's'} · {nPorCalcular} por calcular
+          </p>
+        )}
+      </div>
       <div className="mt-2 h-1 overflow-hidden rounded-full bg-linea" aria-hidden>
         <div className="h-full rounded-full bg-tinta" style={{ width: `${base.resumen.avance * 100}%` }} />
       </div>
