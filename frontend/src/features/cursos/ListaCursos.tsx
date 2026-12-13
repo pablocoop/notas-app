@@ -22,14 +22,14 @@ export function ListaCursos() {
 
   return (
     <section>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 md:flex-nowrap">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">Mis cursos</h1>
           <p className="text-sm text-tenue">Registra cómo se evalúa cada curso y estima lo que necesitas.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
           {botones}
-          <BotonGuardarServidor onAviso={avisar} />
+          <BotonGuardarServidor onAviso={avisar} corto />
           <Link to="/curso/nuevo" className="btn-pri">
             <Plus className="size-4" aria-hidden /> Nuevo curso
           </Link>

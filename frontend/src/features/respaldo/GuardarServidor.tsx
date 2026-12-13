@@ -33,7 +33,7 @@ async function guardar(onAviso: Aviso) {
  * «Guardar en el servidor»: se muestra solo con la sesión iniciada, si el servidor
  * permite guardar y hay cursos. El mismo componente se usa en la lista y en «Tus datos».
  */
-export function BotonGuardarServidor({ onAviso, className = 'btn-sec' }: { onAviso: Aviso; className?: string }) {
+export function BotonGuardarServidor({ onAviso, className = 'btn-sec', corto = false }: { onAviso: Aviso; className?: string; /** Etiqueta «Guardar» (cabeceras con poco espacio). */ corto?: boolean }) {
   const guardando = useGuardado((s) => s.guardando)
   const activa = useSesion((s) => s.sesion.activa)
   const escritura = useSesion((s) => s.servidor.escritura)
@@ -41,9 +41,15 @@ export function BotonGuardarServidor({ onAviso, className = 'btn-sec' }: { onAvi
 
   if (!activa || !escritura || !hayCursos) return null
   return (
-    <button onClick={() => void guardar(onAviso)} disabled={guardando} className={className}>
+    <button
+      onClick={() => void guardar(onAviso)}
+      disabled={guardando}
+      className={className}
+      aria-label={corto && !guardando ? 'Guardar en el servidor' : undefined}
+      title={corto ? 'Guardar en el servidor' : undefined}
+    >
       {guardando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <CloudUpload className="size-4" aria-hidden />}
-      {guardando ? 'Guardando…' : 'Guardar en el servidor'}
+      {guardando ? 'Guardando…' : corto ? 'Guardar' : 'Guardar en el servidor'}
     </button>
   )
 }
