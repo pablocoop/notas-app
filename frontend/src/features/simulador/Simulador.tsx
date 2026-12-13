@@ -4,6 +4,7 @@ import { objetivoEfectivo, type Escala, type ResultadoEstimacion } from '@notas/
 import { simulacionDe, useCursos } from '../../store/cursos'
 import type { Curso } from '../../types/curso'
 import { fmtCalculo, fmtNota, fmtPct } from '../../lib/formato'
+import { NotaEditable } from '../../components/ui/NotaEditable'
 import { CLASES_TONO, COLOR_TONO, PILDORA_TONO, notasPorBloque, proyeccion, tonoDe, type Tono } from '../../lib/estado'
 import { SliderNota } from '../../components/ui/SliderNota'
 import { EncabezadoComponente, PorBloques } from '../cursos/PorBloques'
@@ -43,7 +44,13 @@ export function Simulador({ curso }: { curso: Curso }) {
           <label htmlFor="objetivo" className="flex items-center gap-2 font-medium">
             <Target className="size-4 text-tenue" aria-hidden /> Nota final objetivo
           </label>
-          <span className="tabular rounded-lg bg-tinta px-3 py-1 text-xl font-semibold text-papel">{fmtNota(curso.notaObjetivo, e)}</span>
+          <NotaEditable
+            valor={curso.notaObjetivo}
+            escala={e}
+            etiqueta="Nota final objetivo (escríbela)"
+            className="w-20 bg-tinta py-1 text-xl text-papel"
+            onConfirmar={(v) => v !== null && setObjetivo(curso.id, v)}
+          />
         </div>
         <div className="mt-2">
           <input
@@ -94,7 +101,7 @@ export function Simulador({ curso }: { curso: Curso }) {
       {hayPendientes && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-tenue">
-            Mueve una barra para fijar una nota hipotética; las demás se ajustan solas. <Lock className="inline size-3.5" aria-hidden /> = fijada.
+            Mueve una barra o escribe una nota para fijarla; las demás se ajustan solas. <Lock className="inline size-3.5" aria-hidden /> = fijada.
           </p>
           {hayBloqueos && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-acento-suave px-2 py-1 text-xs text-acento">
@@ -148,11 +155,14 @@ export function Simulador({ curso }: { curso: Curso }) {
                       />
                     </div>
                     <p className="text-right">
-                      <span
-                        className={`tabular inline-block text-lg font-semibold ${fijada ? 'text-acento' : `rounded-md px-2 shadow-sm ${PILDORA_TONO[tono]}`}`}
-                      >
-                        {fmtNota(valor, e)}
-                      </span>
+                      <NotaEditable
+                        valor={valor}
+                        escala={e}
+                        etiqueta={`Nota para ${ev.nombre} (escríbela para fijarla)`}
+                        className={`w-14 text-lg ${fijada ? 'bg-transparent text-acento' : `shadow-sm ${PILDORA_TONO[tono]}`}`}
+                        vacioLibera
+                        onConfirmar={(v) => setBloqueo(curso.id, ev.id, v)}
+                      />
                       <span className={`block text-[10px] uppercase tracking-wide ${fijada ? 'text-tenue' : 'font-semibold text-tinta'}`}>{fijada ? 'fijada' : 'necesaria'}</span>
                     </p>
                     <button
