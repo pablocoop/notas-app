@@ -7,6 +7,7 @@ import { fmtCalculo, fmtNota, fmtPct } from '../../lib/formato'
 import { CLASES_TONO, COLOR_TONO, PILDORA_TONO, notasPorBloque, proyeccion, tonoDe, type Tono } from '../../lib/estado'
 import { SliderNota } from '../../components/ui/SliderNota'
 import { EncabezadoComponente, PorBloques } from '../cursos/PorBloques'
+import { Calculadora } from './Calculadora'
 
 const redondearPaso = (v: number, e: Escala) => Math.round(v * 10 ** e.decimales) / 10 ** e.decimales
 
@@ -72,7 +73,11 @@ export function Simulador({ curso }: { curso: Curso }) {
               onChange={(ev) => setConsiderarRedondeo(curso.id, ev.target.checked)}
               className="size-4 accent-tinta"
             />
-            Considerar el redondeo de la nota final (p. ej. {fmtNota(e.aprobacion - 0.5 * 10 ** -e.decimales, { ...e, decimales: e.decimales + 1 })} → {fmtNota(e.aprobacion, e)})
+            <span>
+              Aproximar la nota final: desde <strong className="tabular font-medium text-tinta">{fmtCalculo(curso.notaObjetivo - 0.5 * 10 ** -e.decimales, e)}</strong> se
+              aproxima a <strong className="tabular font-medium text-tinta">{fmtNota(curso.notaObjetivo, e)}</strong> (
+              {fmtCalculo(curso.notaObjetivo - 0.6 * 10 ** -e.decimales, e)} queda en {fmtNota(curso.notaObjetivo - 10 ** -e.decimales, e)})
+            </span>
           </label>
         )}
       </div>
@@ -82,6 +87,8 @@ export function Simulador({ curso }: { curso: Curso }) {
         <Mensaje estimacion={estimacion} curso={curso} hayBloqueos={hayBloqueos} />
         <BarraFinal escala={e} piso={resumen.piso} techo={resumen.techo} objetivo={curso.notaObjetivo} final={final} tono={alcanzaObjetivo ? tono : 'mal'} />
       </div>
+
+      {hayPendientes && <Calculadora curso={curso} valores={valores} final={final} />}
 
       {/* Evaluaciones */}
       {hayPendientes && (
