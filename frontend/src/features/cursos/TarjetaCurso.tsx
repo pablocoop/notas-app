@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Lock } from 'lucide-react'
-import { objetivoEfectivo, redondear, type ResultadoEstimacion } from '@notas/shared'
+import type { ResultadoEstimacion } from '@notas/shared'
 import { simulacionDe, useCursos } from '../../store/cursos'
 import { CLASES_TONO, ETIQUETA_TONO, bloqueosVigentes, estadoCurso, proyeccion, tonoDe } from '../../lib/estado'
 import { fmtNota, fmtPct } from '../../lib/formato'
@@ -53,12 +53,7 @@ export function TarjetaCurso({ curso }: { curso: Curso }) {
   const tonoSim = tonoDe(conFijadas.estimacion, curso)
   const principal = textoNecesaria(conFijadas.estimacion, curso, nFijadas)
   const sinSimular = textoNecesaria(base.estimacion, curso, 0)
-  const simuladaAlcanza = conFijadas.final >= objetivoEfectivo(curso.notaObjetivo, e, sim.considerarRedondeo) - 1e-9
-  // Promedio simulado: lo rendido más lo fijado en el simulador.
-  const { parcial, avance, pesosEfectivos } = base.resumen
-  const pesoFijado = Object.keys(fijadas).reduce((acc, id) => acc + (pesosEfectivos[id] ?? 0), 0)
-  const sumaFijada = Object.entries(fijadas).reduce((acc, [id, v]) => acc + (pesosEfectivos[id] ?? 0) * v, 0)
-  const promedioSimulado = avance + pesoFijado > 1e-9 ? ((parcial ?? 0) * avance + sumaFijada) / (avance + pesoFijado) : null
+  const { parcial, avance } = base.resumen
   const nPendientes = curso.componentes.reduce((acc, c) => acc + c.evaluaciones.filter((x) => x.nota === null).length, 0)
   const nPorCalcular = nPendientes - nFijadas
   const finales = pesosFinalesComponentes(curso)
@@ -134,24 +129,13 @@ export function TarjetaCurso({ curso }: { curso: Curso }) {
             <dd className="tabular text-base font-medium">{parcial === null ? '—' : fmtNota(parcial, e)}</dd>
             <dd className="text-tenue">avance {fmtPct(avance)}</dd>
           </div>
-          {nFijadas > 0 ? (
-            <div>
-              <dt className="text-tenue">Promedio simulado</dt>
-              <dd className="tabular text-base font-medium">{promedioSimulado === null ? '—' : fmtNota(promedioSimulado, e)}</dd>
-              <dd className="text-tenue">
-                final proyectada{' '}
-                <span className={`tabular font-medium ${simuladaAlcanza ? 'text-ok' : 'text-mal'}`}>{fmtNota(redondear(conFijadas.final, e), e)}</span>
-              </dd>
-            </div>
-          ) : (
-            <div>
-              <dt className="text-tenue">Por rendir</dt>
-              <dd className="tabular text-base font-medium">{fmtPct(1 - avance)}</dd>
-              <dd className="text-tenue">
-                {nPendientes} evaluaci{nPendientes === 1 ? 'ón' : 'ones'}
-              </dd>
-            </div>
-          )}
+          <div>
+            <dt className="text-tenue">Por rendir</dt>
+            <dd className="tabular text-base font-medium">{fmtPct(1 - avance)}</dd>
+            <dd className="text-tenue">
+              {nPendientes} evaluaci{nPendientes === 1 ? 'ón' : 'ones'}
+            </dd>
+          </div>
         </dl>
 
         {nFijadas > 0 && (
