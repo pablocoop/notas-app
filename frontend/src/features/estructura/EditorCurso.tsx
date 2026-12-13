@@ -6,7 +6,18 @@ import { useCursos } from '../../store/cursos'
 import { cursoANodo, cursoSchema, type Componente, type Curso, type Grupo } from '../../types/curso'
 import { PRESETS_ESCALA, presetDe } from '../../lib/escalas'
 import { nuevoId } from '../../lib/formato'
-import { asignarGrupo, bloques, eliminarGrupo, pesosFinalesComponentes, sumaGrupo, sumaNotaFinal } from '../../lib/grupos'
+import {
+  agregarComponente,
+  asignarGrupo,
+  bloques,
+  eliminarGrupo,
+  fijarPesoEnGrupo,
+  fijarPesoRaiz,
+  pesosFinalesComponentes,
+  quitarComponente,
+  sumaGrupo,
+  sumaNotaFinal,
+} from '../../lib/grupos'
 import { PLANTILLAS, cursoVacio } from '../../lib/plantillas'
 import { CampoNumero } from '../../components/ui/CampoNumero'
 import { SumaPorcentaje, TarjetaComponente } from './TarjetaComponente'
@@ -36,23 +47,9 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
     setCurso((c) => ({ ...c, componentes: c.componentes.map((x) => (x.id === compId ? fn(x) : x)) }))
   const setGrupo = (grupoId: string, parcial: Partial<Grupo>) =>
     setCurso((c) => ({ ...c, grupos: c.grupos.map((g) => (g.id === grupoId ? { ...g, ...parcial } : g)) }))
-  const quitarComponente = (compId: string) =>
-    setCurso((c) => {
-      const componentes = c.componentes.filter((x) => x.id !== compId)
-      // Un grupo que queda vacío se elimina.
-      return { ...c, componentes, grupos: c.grupos.filter((g) => componentes.some((x) => x.grupoId === g.id)) }
-    })
-  const agregarComponente = (grupoId: string | null) =>
-    setCurso((c) => {
-      const hermanos = grupoId ? c.componentes.filter((x) => x.grupoId === grupoId) : []
-      const libre = grupoId ? 100 - sumaGrupo(c, grupoId) : 100 - sumaNotaFinal(c)
-      const peso = libre > 0.01 ? libre : grupoId ? 100 / (hermanos.length + 1) : 0
-      const nuevo: Componente = { id: nuevoId(), nombre: '', peso, grupoId, evaluaciones: [{ id: nuevoId(), nombre: 'E1', peso: 100, nota: null }] }
-      // Dentro de un grupo, se inserta después de su último componente.
-      const ultimo = grupoId ? c.componentes.map((x) => x.grupoId).lastIndexOf(grupoId) : -1
-      const componentes = ultimo >= 0 ? [...c.componentes.slice(0, ultimo + 1), nuevo, ...c.componentes.slice(ultimo + 1)] : [...c.componentes, nuevo]
-      return { ...c, componentes }
-    })
+  const quitar = (compId: string) => setCurso((c) => quitarComponente(c, compId))
+  const agregar = (grupoId: string | null) =>
+    setCurso((c) => agregarComponente(c, { id: nuevoId(), nombre: '', peso: 0, grupoId, evaluaciones: [{ id: nuevoId(), nombre: 'E1', peso: 100, nota: null }] }))
 
   // Función (no componente) para que React no remonte las tarjetas en cada tecla.
   const tarjeta = (comp: Componente) => (
@@ -64,7 +61,8 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
       pesosEfectivos={resumen.pesosEfectivos}
       escala={e}
       onCambio={(fn) => setComp(comp.id, fn)}
-      onEliminar={() => quitarComponente(comp.id)}
+      onPeso={(v) => setCurso((c) => (comp.grupoId && c.grupos.some((g) => g.id === comp.grupoId) ? fijarPesoEnGrupo(c, comp.id, v) : fijarPesoRaiz(c, { tipo: 'componente', id: comp.id }, v)))}
+      onEliminar={() => quitar(comp.id)}
       onMover={(destino) => setCurso((c) => asignarGrupo(c, comp.id, destino))}
     />
   )
@@ -165,8 +163,8 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
         <div>
           <h2 className="text-lg font-semibold">Componentes y ponderaciones</h2>
           <p className="text-sm text-tenue">
-            Cada componente pesa un % de la nota final, y cada evaluación un % de su componente (por defecto, partes iguales). Si ya rendiste alguna, escribe su nota; deja
-            el campo vacío si está pendiente.
+            Cada componente pesa un % de la nota final, y cada evaluación un % de su componente. Al cambiar un porcentaje, los demás del mismo nivel se ajustan para
+            sumar 100 %. Si ya rendiste alguna evaluación, escribe su nota; deja el campo vacío si está pendiente.
           </p>
           <p className="mt-1 text-sm text-tenue">
             Opcional: usa el selector <span className="font-medium text-tinta">Grupo</span> para reunir componentes en una nota parcial (p. ej. «Nota Controles» = Controles +
@@ -219,7 +217,7 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
                     valor={b.grupo.peso}
                     sufijo="%"
                     etiqueta={`Peso de ${b.grupo.nombre} en la nota final`}
-                    onCambio={(v) => setGrupo(b.grupo.id, { peso: v })}
+                    onCambio={(v) => setCurso((c) => fijarPesoRaiz(c, { tipo: 'grupo', id: b.grupo.id }, v))}
                   />
                   <span className="text-xs text-tenue">de la final</span>
                 </div>
@@ -236,7 +234,7 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
                 {b.componentes.map(tarjeta)}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-2">
-                <button className="inline-flex items-center gap-1 text-sm font-medium text-acento hover:underline" onClick={() => agregarComponente(b.grupo.id)}>
+                <button className="inline-flex items-center gap-1 text-sm font-medium text-acento hover:underline" onClick={() => agregar(b.grupo.id)}>
                   <Plus className="size-4" aria-hidden /> Componente en este grupo
                 </button>
                 {b.componentes.length > 0 && (
@@ -255,7 +253,7 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
             </div>
           ),
         )}
-        <button className="btn-sec w-full justify-center border-dashed" onClick={() => agregarComponente(null)}>
+        <button className="btn-sec w-full justify-center border-dashed" onClick={() => agregar(null)}>
           <Plus className="size-4" aria-hidden /> Agregar componente
         </button>
       </div>

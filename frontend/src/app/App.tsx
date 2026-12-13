@@ -1,9 +1,12 @@
 import { HashRouter, Link, Route, Routes } from 'react-router-dom'
-import { GraduationCap } from 'lucide-react'
+import { useEffect } from 'react'
+import { GraduationCap, UserRound } from 'lucide-react'
 import { ListaCursos } from '../features/cursos/ListaCursos'
 import { EditorCurso } from '../features/estructura/EditorCurso'
 import { DetalleCurso } from '../features/cursos/DetalleCurso'
 import { Autocarga } from './Autocarga'
+import { PaginaDatos } from '../features/respaldo/PanelDatos'
+import { useSesion } from '../store/sesion'
 
 // HashRouter: Apache (userdir del DCC) sirve archivos estáticos sin reglas de
 // reescritura, así que las rutas viven después del "#" y nunca generan un 404.
@@ -16,17 +19,20 @@ export function App() {
             <span className="grid size-9 place-items-center rounded-lg bg-tinta text-papel">
               <GraduationCap className="size-5" aria-hidden />
             </span>
-            <span className="text-lg font-semibold tracking-tight">NotasDeNotas</span>
+            <span className="text-lg font-semibold tracking-tight">
+              NotasDeNotas<sup className="ml-1 text-[10px] font-medium uppercase tracking-wide text-tenue">beta</sup>
+            </span>
           </Link>
-          <span className="hidden rounded-full border border-linea px-2.5 py-0.5 text-xs text-tenue sm:inline">Beta</span>
+          <BotonDatos />
         </header>
 
         <Autocarga />
         <main className="flex-1 pb-16">
           <Routes>
             <Route path="/" element={<ListaCursos />} />
-            {/* Ruta fija para accesos directos (p. ej. en el celular): abre la carga de datos */}
-            <Route path="/sincronizar" element={<ListaCursos abrirSesion />} />
+            <Route path="/datos" element={<PaginaDatos />} />
+            {/* Ruta fija para accesos directos (p. ej. en el celular): «Tus datos» con la contraseña lista */}
+            <Route path="/sincronizar" element={<PaginaDatos enfocar />} />
             <Route path="/curso/nuevo" element={<EditorCurso />} />
             <Route path="/curso/:id" element={<DetalleCurso />} />
             <Route path="/curso/:id/editar" element={<EditorCurso />} />
@@ -39,6 +45,22 @@ export function App() {
         </footer>
       </div>
     </HashRouter>
+  )
+}
+
+/** Botón «Tus datos» de la cabecera; el punto verde indica sesión iniciada. */
+function BotonDatos() {
+  const activa = useSesion((s) => s.sesion.activa)
+  const refrescar = useSesion((s) => s.refrescar)
+  useEffect(() => {
+    void refrescar()
+  }, [refrescar])
+  return (
+    <Link to="/datos" className="btn-sec relative" title={activa ? 'Sesión iniciada' : 'Sesión y aviso de uso'}>
+      <UserRound className="size-4" aria-hidden />
+      Tus datos
+      {activa && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-papel bg-ok" aria-label="Sesión iniciada" />}
+    </Link>
   )
 }
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { estimar, resumir } from '@notas/shared'
-import { asignarGrupo, bloques, eliminarGrupo, NUEVO_GRUPO, pesosFinalesComponentes, sumaNotaFinal } from './grupos'
+import { asignarGrupo, bloques, eliminarGrupo, NUEVO_GRUPO, pesosFinalesComponentes, sumaGrupo, sumaNotaFinal } from './grupos'
 import { cursoANodo, type Componente, type Curso } from '../types/curso'
 import { ESCALA_POR_DEFECTO } from './escalas'
-import { PLANTILLAS } from './plantillas'
+import { PLANTILLA_POR_DEFECTO, PLANTILLAS } from './plantillas'
 
 const comp = (id: string, peso: number, notas: (number | null)[], grupoId: string | null = null): Componente => ({
   id,
@@ -69,9 +69,19 @@ describe('grupos de ponderación', () => {
   })
 
   it('bloques: el grupo aparece donde está su primer componente', () => {
-    const { componentes, grupos } = PLANTILLAS[0].crear()
+    const { componentes, grupos } = PLANTILLA_POR_DEFECTO.crear()
     const b = bloques({ componentes, grupos })
     expect(b.map((x) => (x.tipo === 'grupo' ? `G:${x.grupo.nombre}(${x.componentes.length})` : x.componente.nombre))).toEqual(['G:Nota Controles(2)', 'Tareas'])
     expect(sumaNotaFinal({ componentes, grupos })).toBe(100)
+  })
+
+  it('hay exactamente 3 plantillas y todas suman 100 % en cada nivel', () => {
+    expect(PLANTILLAS.map((p) => p.id)).toEqual(['teo-pra', 'ce-t', 'ce-tej'])
+    for (const p of PLANTILLAS) {
+      const e = p.crear()
+      expect(sumaNotaFinal(e)).toBeCloseTo(100)
+      for (const g of e.grupos) expect(sumaGrupo(e, g.id)).toBeCloseTo(100)
+      for (const c of e.componentes) expect(c.evaluaciones.reduce((a, x) => a + x.peso, 0)).toBeCloseTo(100)
+    }
   })
 })

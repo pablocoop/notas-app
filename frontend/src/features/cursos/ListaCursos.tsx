@@ -1,34 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpen, LogIn, Plus, Upload } from 'lucide-react'
 import { useCursos } from '../../store/cursos'
-import { CLASES_TONO, estadoCurso, textoCorto, tonoDe } from '../../lib/estado'
-import { fmtNota, fmtPct } from '../../lib/formato'
+import { CLASES_TONO } from '../../lib/estado'
 import { cursoEjemplo } from '../../lib/plantillas'
-import type { Curso } from '../../types/curso'
-import { estadoServidor, estadoSesion, type EstadoServidor } from '../../lib/sincronizacion'
-import { PanelDatos } from '../respaldo/PanelDatos'
+import { TarjetaCurso } from './TarjetaCurso'
+import { useSesion } from '../../store/sesion'
 import { useImportarExportar } from '../respaldo/useImportarExportar'
 
-const SIN_SERVIDOR: EstadoServidor = { api: false, hayDatos: false, escritura: false, configurable: false }
 
-/** abrirSesion: la ruta fija #/sincronizar abre «Tus datos» con la contraseña lista. */
-export function ListaCursos({ abrirSesion = false }: { abrirSesion?: boolean }) {
+export function ListaCursos() {
   const cursos = useCursos((s) => s.cursos)
   const guardarCurso = useCursos((s) => s.guardarCurso)
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
   const avisar = (tipo: 'ok' | 'error', texto: string) => setAviso({ tipo, texto })
   const { botones, panel, elegirArchivo } = useImportarExportar(avisar)
 
-  const [servidor, setServidor] = useState<EstadoServidor>(SIN_SERVIDOR)
-  const [sesion, setSesion] = useState({ activa: false, recordada: false })
-  // Contador: cada clic en «Iniciar sesión» vuelve a abrir y enfocar la sección.
-  const [pedirSesion, setPedirSesion] = useState(abrirSesion ? 1 : 0)
-  const refrescar = () => {
-    void estadoServidor().then(setServidor)
-    void estadoSesion().then(setSesion)
-  }
-  useEffect(refrescar, [])
+  const servidor = useSesion((s) => s.servidor)
+  const sesion = useSesion((s) => s.sesion)
 
   return (
     <section>
@@ -66,9 +55,9 @@ export function ListaCursos({ abrirSesion = false }: { abrirSesion?: boolean }) 
               <Upload className="size-4" aria-hidden /> Importar
             </button>
             {servidor.hayDatos && !sesion.activa && (
-              <button onClick={() => setPedirSesion((v) => v + 1)} className="btn-sec">
+              <Link to="/sincronizar" className="btn-sec">
                 <LogIn className="size-4" aria-hidden /> Iniciar sesión
-              </button>
+              </Link>
             )}
             <button onClick={() => guardarCurso(cursoEjemplo())} className="btn-sec">
               Cargar ejemplo
@@ -76,7 +65,7 @@ export function ListaCursos({ abrirSesion = false }: { abrirSesion?: boolean }) 
           </div>
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid items-stretch gap-3 sm:grid-cols-2">
           {cursos.map((c) => (
             <li key={c.id}>
               <TarjetaCurso curso={c} />
@@ -85,43 +74,6 @@ export function ListaCursos({ abrirSesion = false }: { abrirSesion?: boolean }) 
         </ul>
       )}
 
-      <PanelDatos servidor={servidor} sesion={sesion} abrirSesion={pedirSesion} onAviso={avisar} onCambioSesion={refrescar} />
     </section>
-  )
-}
-
-function TarjetaCurso({ curso }: { curso: Curso }) {
-  const { resumen, estimacion } = estadoCurso(curso)
-  const tono = tonoDe(estimacion, curso)
-  const nEval = curso.componentes.reduce((a, c) => a + c.evaluaciones.length, 0)
-
-  return (
-    <Link
-      to={`/curso/${curso.id}`}
-      className="block rounded-xl border border-linea bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-acento/40 hover:shadow-md"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate font-semibold">{curso.nombre}</p>
-          <p className="text-xs text-tenue">
-            {curso.codigo ? `${curso.codigo} · ` : ''}
-            {curso.componentes.length} componentes · {nEval} evaluaciones
-          </p>
-        </div>
-        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${CLASES_TONO[tono]}`}>{textoCorto(estimacion, curso)}</span>
-      </div>
-      <div className="mt-4 flex items-end justify-between">
-        <div>
-          <p className="text-xs text-tenue">Promedio actual</p>
-          <p className="tabular text-2xl font-semibold">{resumen.parcial === null ? '—' : fmtNota(resumen.parcial, curso.escala)}</p>
-        </div>
-        <div className="w-1/2">
-          <p className="mb-1 text-right text-xs text-tenue">Avance {fmtPct(resumen.avance)}</p>
-          <div className="h-1.5 overflow-hidden rounded-full bg-linea">
-            <div className="h-full rounded-full bg-tinta" style={{ width: `${resumen.avance * 100}%` }} />
-          </div>
-        </div>
-      </div>
-    </Link>
   )
 }

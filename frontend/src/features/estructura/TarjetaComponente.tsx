@@ -1,6 +1,7 @@
 import { Check, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import type { Escala } from '@notas/shared'
-import { esRepartoIgual, repartirIgual, type Componente, type Evaluacion, type Grupo } from '../../types/curso'
+import { repartirIgual, type Componente, type Evaluacion, type Grupo } from '../../types/curso'
+import { agregarConPeso, fijarPeso, normalizarPesos } from '../../lib/reequilibrio'
 import { fmtPct, nuevoId } from '../../lib/formato'
 import { NUEVO_GRUPO } from '../../lib/grupos'
 import { CampoNumero } from '../../components/ui/CampoNumero'
@@ -30,11 +31,13 @@ interface Props {
   pesosEfectivos: Record<string, number>
   escala: Escala
   onCambio: (fn: (c: Componente) => Componente) => void
+  /** Cambia el % del componente (en su grupo o en la nota final) reequilibrando a sus hermanos. */
+  onPeso: (valor: number) => void
   onEliminar: () => void
   onMover: (destino: string | null) => void
 }
 
-export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, escala, onCambio, onEliminar, onMover }: Props) {
+export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, escala, onCambio, onPeso, onEliminar, onMover }: Props) {
   const enGrupo = c.grupoId !== null && grupos.some((g) => g.id === c.grupoId)
   const sumaEv = c.evaluaciones.reduce((a, x) => a + x.peso, 0)
   const setEvs = (fn: (evs: Evaluacion[]) => Evaluacion[]) => onCambio((comp) => ({ ...comp, evaluaciones: fn(comp.evaluaciones) }))
@@ -56,7 +59,7 @@ export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, 
             valor={c.peso}
             sufijo="%"
             etiqueta={enGrupo ? `Peso de ${c.nombre} dentro de su grupo` : `Peso de ${c.nombre} en la nota final`}
-            onCambio={(v) => onCambio((x) => ({ ...x, peso: v }))}
+            onCambio={onPeso}
           />
           <span className="text-xs leading-tight text-tenue">
             {enGrupo ? (
@@ -114,7 +117,7 @@ export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, 
               valor={ev.peso}
               sufijo="%"
               etiqueta={`Porcentaje de ${ev.nombre} dentro de ${c.nombre}`}
-              onCambio={(v) => setEv(ev.id, { peso: v })}
+              onCambio={(v) => setEvs((evs) => fijarPeso(evs, ev.id, v))}
             />
             <NotaInput
               className="shrink-0"
@@ -130,7 +133,7 @@ export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, 
             <button
               className="btn-icono ml-auto shrink-0 sm:ml-0"
               aria-label={`Quitar ${ev.nombre}`}
-              onClick={() => setEvs((evs) => (esRepartoIgual(evs) ? repartirIgual(evs.filter((y) => y.id !== ev.id)) : evs.filter((y) => y.id !== ev.id)))}
+              onClick={() => setEvs((evs) => normalizarPesos(evs.filter((y) => y.id !== ev.id)))}
             >
               <Trash2 className="size-4" />
             </button>
@@ -141,11 +144,7 @@ export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, 
         <button
           className="inline-flex items-center gap-1 text-sm font-medium text-acento hover:underline"
           onClick={() =>
-            setEvs((evs) => {
-              const nueva: Evaluacion = { id: nuevoId(), nombre: `${c.nombre.slice(0, 1) || 'E'}${evs.length + 1}`, peso: 100 / (evs.length + 1), nota: null }
-              // Si estaban en partes iguales, se mantiene el reparto igual.
-              return esRepartoIgual(evs) ? repartirIgual([...evs, nueva]) : [...evs, nueva]
-            })
+            setEvs((evs) => agregarConPeso(evs, { id: nuevoId(), nombre: `${c.nombre.slice(0, 1) || 'E'}${evs.length + 1}`, peso: 0, nota: null } as Evaluacion))
           }
         >
           <Plus className="size-4" aria-hidden /> Evaluación

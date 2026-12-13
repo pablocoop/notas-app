@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
 import { Lock, LockOpen, RotateCcw, Target } from 'lucide-react'
-import { estimar, objetivoEfectivo, resumir, simular, type Escala, type ResultadoEstimacion } from '@notas/shared'
+import { objetivoEfectivo, type Escala, type ResultadoEstimacion } from '@notas/shared'
 import { simulacionDe, useCursos } from '../../store/cursos'
-import { cursoANodo, type Curso } from '../../types/curso'
+import type { Curso } from '../../types/curso'
 import { fmtNota, fmtPct } from '../../lib/formato'
-import { CLASES_TONO, COLOR_TONO, tonoDe, type Tono } from '../../lib/estado'
+import { CLASES_TONO, COLOR_TONO, proyeccion, tonoDe, type Tono } from '../../lib/estado'
 import { SliderNota } from '../../components/ui/SliderNota'
 import { EncabezadoComponente, PorBloques } from '../cursos/PorBloques'
 
@@ -23,22 +23,7 @@ export function Simulador({ curso }: { curso: Curso }) {
   const setConsiderarRedondeo = useCursos((s) => s.setConsiderarRedondeo)
   const e = curso.escala
 
-  const calculo = useMemo(() => {
-    const nodo = cursoANodo(curso)
-    const resumen = resumir(nodo, e)
-    const estimacion = estimar(nodo, e, {
-      objetivo: curso.notaObjetivo,
-      bloqueos: sim.bloqueos,
-      considerarRedondeo: sim.considerarRedondeo,
-    })
-    const valorLibre = valorParaLibres(estimacion, e)
-    const valores: Record<string, number> = {}
-    for (const c of curso.componentes)
-      for (const ev of c.evaluaciones)
-        if (ev.nota === null) valores[ev.id] = sim.bloqueos[ev.id] ?? valorLibre
-    const final = simular(nodo, e, valores)
-    return { resumen, estimacion, valores, final }
-  }, [curso, e, sim.bloqueos, sim.considerarRedondeo])
+  const calculo = useMemo(() => proyeccion(curso, sim.bloqueos, sim.considerarRedondeo), [curso, sim.bloqueos, sim.considerarRedondeo])
 
   const { resumen, estimacion, valores, final } = calculo
   const tono = tonoDe(estimacion, curso)
@@ -167,19 +152,6 @@ export function Simulador({ curso }: { curso: Curso }) {
       />
     </div>
   )
-}
-
-function valorParaLibres(res: ResultadoEstimacion, e: Escala): number {
-  switch (res.estado) {
-    case 'alcanzable':
-      return res.requerida
-    case 'asegurado':
-      return e.min
-    case 'inalcanzable':
-      return e.max
-    case 'sin-pendientes':
-      return e.min
-  }
 }
 
 function Nombre({ nombre, alfa }: { nombre: string; alfa: number }) {

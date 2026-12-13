@@ -22,6 +22,8 @@ interface EstadoCursos {
 
   setBloqueo: (cursoId: string, evaluacionId: string, valor: number | null) => void
   limpiarBloqueos: (cursoId: string) => void
+  /** Reemplaza todas las notas fijadas (p. ej. al usar un escenario del análisis). */
+  setBloqueos: (cursoId: string, bloqueos: Record<string, number>) => void
   setConsiderarRedondeo: (cursoId: string, valor: boolean) => void
 
   borrarTodo: () => void
@@ -112,6 +114,8 @@ export const useCursos = create<EstadoCursos>()(
           }),
 
         limpiarBloqueos: (cursoId) => actualizarSim(cursoId, (sim) => ({ ...sim, bloqueos: {} })),
+
+        setBloqueos: (cursoId, bloqueos) => actualizarSim(cursoId, (sim) => ({ ...sim, bloqueos: { ...bloqueos } })),
 
         setConsiderarRedondeo: (cursoId, valor) => actualizarSim(cursoId, (sim) => ({ ...sim, considerarRedondeo: valor })),
 

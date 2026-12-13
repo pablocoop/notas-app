@@ -8,16 +8,18 @@ Aplicación web para registrar cursos con sus ponderaciones y estimar las notas 
 ## Qué incluye este MVP
 
 - **Cursos** con nombre, código y escala de notas (Chile 1,0–7,0 por defecto; también 0–20, 0–10, 0–100 o personalizada).
-- **Componentes y ponderaciones**: cada componente pesa un % de la nota final (p. ej. Controles 30 %, Tareas 40 %, Examen 30 %) y cada evaluación pesa un % de su componente (por defecto, partes iguales; se reajustan al agregar o quitar). El editor muestra cuánto pesa cada evaluación en la nota final, avisa si algo no suma 100 % y ofrece «Repartir igual».
-- **Grupos de ponderación (opcional)**: reúnen componentes en una nota parcial, p. ej. «Nota Controles» (Controles + Examen) = 60 % de la nota final y Tareas = 40 %. Se asignan con el selector «Grupo» de cada componente; al agrupar o desagrupar se conserva lo que pesa cada uno en la nota final. La plantilla inicial de un curso nuevo es justamente esa: Nota Controles 60 % (Controles 60 % + Examen 40 %) · Tareas 40 %.
+- **Componentes y ponderaciones**: cada componente pesa un % de la nota final y cada evaluación un % de su componente. Al cambiar un porcentaje, los demás del mismo nivel se ajustan en proporción para sumar 100 % (p. ej. 33/33/33 → 60/20/20); lo mismo al agregar o quitar. El editor muestra cuánto pesa cada evaluación en la nota final.
+- **Grupos de ponderación (opcional)**: reúnen componentes en una nota parcial, p. ej. «Nota Controles» (Controles + Examen) = 60 % de la nota final y Tareas = 40 %. Se asignan con el selector «Grupo» de cada componente; al agrupar o desagrupar se conserva lo que pesa cada uno en la nota final. Plantillas disponibles: **Teórico 60 % + Práctico 40 %**, **(Controles + Examen) 60 % + Tareas 40 %** (la inicial) y **(Controles + Examen) 60 % + (Tareas + Ejercicios) 40 %**.
 - **Registro de notas**: directamente al crear o editar el curso (columna «Nota», opcional) o en la pestaña «Registrar notas». Una evaluación sin nota queda pendiente. Acepta coma o punto decimal.
+- **Mis cursos**: cada tarjeta muestra el % de cada componente en la nota final y su promedio, la **nota mínima necesaria** (sin fijar nada), la **final simulada** (con lo fijado en el simulador, en verde o rojo según alcance la meta) y cuántas notas están fijadas (🔒).
+- **Análisis** (pestaña del curso): compara cuatro formas de llegar a la meta (*parejo*, *tu tendencia*, *priorizar las de mayor peso*, *priorizar las de menor peso*), cada una con su viabilidad respecto de tu promedio en cada componente, marca la más viable y permite «Usar en el simulador». Incluye la importancia de cada evaluación: su % de la final, cuánto suma cada décima y la nota mínima que basta ahí si lo demás sale con la máxima.
 - **Simulador con barras desplazables**: cada evaluación pendiente tiene una barra.
   - Sin tocarla, muestra la nota **necesaria** para alcanzar el objetivo (la misma en todas las pendientes).
   - Al moverla, queda **fijada** y las demás se recalculan al instante. El candado la libera.
   - Muestra si el objetivo está asegurado, es alcanzable o es inalcanzable, la nota final proyectada y el rango posible (piso–techo).
   - Opción de considerar el redondeo de la nota final (un 3,95 se informa como 4,0).
 - **Exportar / Importar** (al inicio de la página): descarga una copia JSON de tus cursos o carga una copia (normal o cifrada; si es cifrada, pide su contraseña).
-- **Tus datos** (visible para cualquier visitante, sin textos personales): aviso de uso, **sesión** (iniciar, mantener en el dispositivo, guardar en el servidor, copia cifrada, cerrar) y borrar los datos del navegador.
+- **Tus datos** (botón en la esquina superior; página `#/datos`, visible para cualquier visitante, sin textos personales): aviso de uso, **sesión** (iniciar, mantener en el dispositivo, guardar en el servidor, copia cifrada, cerrar) y borrar los datos del navegador.
 - **Datos guardados en el servidor**: si hay una copia cifrada publicada, en **Tus datos → Sesión** se inicia sesión con su contraseña y los cursos se cargan en el navegador. Con «Mantener la sesión en este dispositivo», la página carga sola las versiones nuevas al abrirse (ideal en el celular) y, si está habilitado, **Guardar en el servidor** sube los cambios. Ver [Datos en el servidor](#datos-en-el-servidor-tus-cursos-en-cualquier-equipo).
 
 ### Limitaciones conocidas
@@ -31,16 +33,17 @@ Aplicación web para registrar cursos con sus ponderaciones y estimar las notas 
 ```text
 notas-app/
 ├── shared/src/              # @notas/shared: motor de cálculo puro (sin dependencias)
-│   ├── engine/              # types, arbol (pesos efectivos), redondeo, calculo (resumir/simular/estimar)
+│   ├── engine/              # types, arbol (pesos efectivos), redondeo, calculo (resumir/simular/estimar), analisis (escenarios)
 │   └── index.ts
 ├── frontend/                # React 19 + Vite 8 + Tailwind 4 + Zustand
 │   ├── vite.config.ts       # base relativa './' y alias @notas/shared → ../shared/src
 │   ├── public/api.php       # API mínima: leer y guardar la copia protegida (datos en ~/notas-datos)
 │   └── src/
 │       ├── app/             # router (HashRouter) y layout
-│       ├── features/        # cursos/, estructura/ (editor), simulador/, respaldo/ (Tus datos)
+│       ├── features/        # cursos/, estructura/ (editor), simulador/, analisis/, respaldo/ (Tus datos)
 │       ├── components/ui/   # NotaInput, SliderNota, CampoNumero
 │       ├── lib/grupos.ts    # grupos de ponderación (agrupar conservando pesos)
+│       ├── lib/reequilibrio.ts # ajuste proporcional para que cada nivel sume 100 %
 │       ├── lib/cifrado.ts   # copias protegidas (PBKDF2 + AES-GCM, Web Crypto)
 │       ├── lib/sincronizacion.ts # carga desde el servidor, recordar dispositivo, autocarga
 │       ├── store/cursos.ts  # estado persistido en localStorage (con migración de versiones)

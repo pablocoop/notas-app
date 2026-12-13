@@ -1,4 +1,4 @@
-import { estimar, resumir, type ResultadoEstimacion, type Resumen } from '@notas/shared'
+import { estimar, resumir, simular, type Escala, type ResultadoEstimacion, type Resumen } from '@notas/shared'
 import { cursoANodo, type Curso } from '../types/curso'
 import { fmtNota } from './formato'
 
@@ -13,6 +13,42 @@ export function estadoCurso(curso: Curso, bloqueos: Record<string, number> = {},
     resumen: resumir(nodo, curso.escala),
     estimacion: estimar(nodo, curso.escala, { objetivo: curso.notaObjetivo, bloqueos, considerarRedondeo }),
   }
+}
+
+/** Valor que toman las evaluaciones pendientes no fijadas según el resultado de la estimación. */
+export function valorParaLibres(res: ResultadoEstimacion, e: Escala): number {
+  switch (res.estado) {
+    case 'alcanzable':
+      return res.requerida
+    case 'asegurado':
+    case 'sin-pendientes':
+      return e.min
+    case 'inalcanzable':
+      return e.max
+  }
+}
+
+export interface Proyeccion extends EstadoCurso {
+  /** Nota de cada evaluación pendiente: la fijada en el simulador o la necesaria. */
+  valores: Record<string, number>
+  /** Nota final (sin redondear) con esos valores. */
+  final: number
+}
+
+/** Lo que muestra el simulador: estimación con las notas fijadas y nota final simulada. */
+export function proyeccion(curso: Curso, bloqueos: Record<string, number> = {}, considerarRedondeo = true): Proyeccion {
+  const nodo = cursoANodo(curso)
+  const base = estadoCurso(curso, bloqueos, considerarRedondeo)
+  const libre = valorParaLibres(base.estimacion, curso.escala)
+  const valores: Record<string, number> = {}
+  for (const c of curso.componentes) for (const ev of c.evaluaciones) if (ev.nota === null) valores[ev.id] = bloqueos[ev.id] ?? libre
+  return { ...base, valores, final: simular(nodo, curso.escala, valores) }
+}
+
+/** Bloqueos vigentes: solo los de evaluaciones que siguen pendientes. */
+export function bloqueosVigentes(curso: Curso, bloqueos: Record<string, number>): Record<string, number> {
+  const pendientes = new Set(curso.componentes.flatMap((c) => c.evaluaciones.filter((e) => e.nota === null).map((e) => e.id)))
+  return Object.fromEntries(Object.entries(bloqueos).filter(([id]) => pendientes.has(id)))
 }
 
 export type Tono = 'ok' | 'meta' | 'mal' | 'neutro'
@@ -56,4 +92,11 @@ export const COLOR_TONO: Record<Tono, string> = {
   meta: 'var(--color-meta)',
   mal: 'var(--color-mal)',
   neutro: 'var(--color-acento)',
+}
+
+export const ETIQUETA_TONO: Record<Tono, string> = {
+  ok: 'Meta asegurada',
+  meta: 'Meta alcanzable',
+  mal: 'Meta no alcanza',
+  neutro: '',
 }

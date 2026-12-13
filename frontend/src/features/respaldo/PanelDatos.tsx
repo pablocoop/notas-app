@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Info, LoaderCircle, LogIn, LogOut, ShieldCheck, Trash2, Download } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, Info, LoaderCircle, LogIn, LogOut, ShieldCheck, Trash2, Download } from 'lucide-react'
+import { useSesion } from '../../store/sesion'
+import { CLASES_TONO } from '../../lib/estado'
 import { useCursos } from '../../store/cursos'
 import { ErrorSeed } from '../../lib/cifrado'
 import { descargarJson, textoImportacion } from '../../lib/respaldo'
@@ -8,52 +11,50 @@ import { BotonGuardarServidor, ConfigurarServidor } from './GuardarServidor'
 
 type Aviso = (tipo: 'ok' | 'error', texto: string) => void
 
-interface Props {
-  servidor: EstadoServidor
-  sesion: { activa: boolean; recordada: boolean }
-  /** Si cambia a un valor > 0, abre la sección y enfoca la contraseña (ruta #/sincronizar o «Iniciar sesión»). */
-  abrirSesion: number
-  onAviso: Aviso
-  onCambioSesion: () => void
-}
-
-/** «Tus datos»: aviso de uso y sesión. Textos válidos para cualquier visitante. */
-export function PanelDatos({ servidor, sesion, abrirSesion, onAviso, onCambioSesion }: Props) {
+/**
+ * Página «Tus datos» (botón de la cabecera): aviso de uso y sesión.
+ * Textos válidos para cualquier visitante. `enfocar`: la ruta fija #/sincronizar
+ * deja el cursor en la contraseña.
+ */
+export function PaginaDatos({ enfocar = false }: { enfocar?: boolean }) {
   const cursos = useCursos((s) => s.cursos)
   const borrarTodo = useCursos((s) => s.borrarTodo)
+  const servidor = useSesion((s) => s.servidor)
+  const sesion = useSesion((s) => s.sesion)
+  const refrescar = useSesion((s) => s.refrescar)
   const [confirmarBorrado, setConfirmarBorrado] = useState(false)
-  const ref = useRef<HTMLDetailsElement>(null)
+  const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
+  const onAviso: Aviso = (tipo, texto) => setAviso({ tipo, texto })
+  const onCambioSesion = () => void refrescar()
+  const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (abrirSesion > 0 && ref.current) {
-      ref.current.open = true
-      ref.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      // Se enfoca después de abrir la sección (dentro de un <details> cerrado no se puede).
-      ref.current.querySelector<HTMLInputElement>('#clave-sesion')?.focus({ preventScroll: true })
-    }
-    // servidor.hayDatos: el formulario aparece cuando responde el servidor; se reintenta entonces.
-  }, [abrirSesion, servidor.hayDatos])
+    void refrescar()
+  }, [refrescar])
+
+  useEffect(() => {
+    // El formulario aparece cuando responde el servidor (servidor.hayDatos); se enfoca entonces.
+    if (enfocar) ref.current?.querySelector<HTMLInputElement>('#clave-sesion')?.focus()
+  }, [enfocar, servidor.hayDatos])
 
   return (
-    <details ref={ref} id="tus-datos" className="mt-10 scroll-mt-4 rounded-xl border border-linea bg-white">
-      <summary className="cursor-pointer px-4 py-3 font-medium">Tus datos</summary>
-      <div className="space-y-6 border-t border-linea px-4 py-4">
-        <section>
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <Info className="size-4 text-tenue" aria-hidden /> Aviso
-          </h3>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-tenue">
-            <li>Los cálculos son una estimación. Confirma siempre las reglas de evaluación en el programa oficial del curso.</li>
-            <li>Tus cursos se guardan en este navegador. Usa «Exportar» para respaldarlos o llevarlos a otro equipo.</li>
-            <li>Al iniciar sesión, los datos guardados en el servidor se descifran en este navegador; la contraseña no se envía.</li>
-            <li>En equipos compartidos, cierra la sesión y borra los datos de este navegador al terminar.</li>
-          </ul>
-        </section>
+    <section ref={ref}>
+      <Link to="/" className="mb-3 inline-flex items-center gap-1 text-sm text-tenue hover:text-tinta">
+        <ArrowLeft className="size-4" aria-hidden /> Mis cursos
+      </Link>
+      <h1 className="text-2xl font-semibold tracking-tight">Tus datos</h1>
 
-        <section aria-labelledby="titulo-sesion">
-          <h3 id="titulo-sesion" className="flex items-center gap-2 text-sm font-semibold">
+      {aviso && (
+        <p role="status" className={`mt-4 rounded-lg border px-3 py-2 text-sm ${aviso.tipo === 'ok' ? CLASES_TONO.ok : CLASES_TONO.mal}`}>
+          {aviso.texto}
+        </p>
+      )}
+
+      <div className="mt-5 space-y-5">
+        <section className="rounded-xl border border-linea bg-white p-4" aria-labelledby="titulo-sesion">
+          <h2 id="titulo-sesion" className="flex items-center gap-2 font-semibold">
             <ShieldCheck className="size-4 text-tenue" aria-hidden /> Sesión
-          </h3>
+          </h2>
           {sesion.activa ? (
             <SesionActiva servidor={servidor} recordada={sesion.recordada} onAviso={onAviso} onCambioSesion={onCambioSesion} />
           ) : servidor.hayDatos ? (
@@ -65,7 +66,22 @@ export function PanelDatos({ servidor, sesion, abrirSesion, onAviso, onCambioSes
           )}
         </section>
 
-        <section>
+        <section className="rounded-xl border border-linea bg-white p-4">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <Info className="size-4 text-tenue" aria-hidden /> Aviso
+          </h2>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-tenue">
+            <li>Los cálculos son una estimación. Confirma siempre las reglas de evaluación en el programa oficial del curso.</li>
+            <li>Tus cursos se guardan en este navegador. Usa «Exportar» para respaldarlos o llevarlos a otro equipo.</li>
+            <li>Al iniciar sesión, los datos guardados en el servidor se descifran en este navegador; la contraseña no se envía.</li>
+            <li>En equipos compartidos, cierra la sesión y borra los datos de este navegador al terminar.</li>
+          </ul>
+        </section>
+
+        <section className="rounded-xl border border-linea bg-white p-4">
+          <h2 className="font-semibold">Este navegador</h2>
+          <p className="mt-0.5 text-sm text-tenue">Quita los cursos guardados aquí y cierra la sesión. Útil en equipos compartidos.</p>
+          <div className="mt-2">
           {confirmarBorrado ? (
             <span className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-mal/30 bg-mal-suave px-2 py-1 text-sm text-mal">
               ¿Borrar {cursos.length} curso(s) de este navegador y cerrar la sesión?
@@ -90,9 +106,10 @@ export function PanelDatos({ servidor, sesion, abrirSesion, onAviso, onCambioSes
               <Trash2 className="size-4" aria-hidden /> Borrar datos de este navegador
             </button>
           )}
+          </div>
         </section>
       </div>
-    </details>
+    </section>
   )
 }
 

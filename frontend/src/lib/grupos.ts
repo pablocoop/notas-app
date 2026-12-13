@@ -6,6 +6,7 @@
 
 import type { Componente, Curso, Grupo } from '../types/curso'
 import { nuevoId } from './formato'
+import { fijarPeso, normalizarPesos } from './reequilibrio'
 
 type ConGrupos = Pick<Curso, 'componentes' | 'grupos'>
 
@@ -117,4 +118,71 @@ export function bloques(curso: ConGrupos): Bloque[] {
   // Grupos sin componentes (recién vaciados) al final, para poder borrarlos.
   for (const g of curso.grupos) if (!vistos.has(g.id)) res.push({ tipo: 'grupo', grupo: g, componentes: [] })
   return res
+}
+
+// ---------------------------------------------------------------- reequilibrio por nivel
+
+const raizItems = (curso: ConGrupos) => {
+  const ids = new Set(curso.grupos.map((g) => g.id))
+  return [
+    ...curso.grupos.map((g) => ({ id: `g:${g.id}`, peso: g.peso })),
+    ...curso.componentes.filter((c) => !c.grupoId || !ids.has(c.grupoId)).map((c) => ({ id: `c:${c.id}`, peso: c.peso })),
+  ]
+}
+
+function aplicarRaiz<T extends ConGrupos>(curso: T, items: { id: string; peso: number }[]): T {
+  const m = new Map(items.map((x) => [x.id, x.peso]))
+  return {
+    ...curso,
+    grupos: curso.grupos.map((g) => (m.has(`g:${g.id}`) ? { ...g, peso: m.get(`g:${g.id}`)! } : g)),
+    componentes: curso.componentes.map((c) => (m.has(`c:${c.id}`) ? { ...c, peso: m.get(`c:${c.id}`)! } : c)),
+  }
+}
+
+/** Fija el % de la nota final de un grupo o componente sin grupo; el resto del primer nivel se ajusta. */
+export function fijarPesoRaiz<T extends ConGrupos>(curso: T, ref: { tipo: 'grupo' | 'componente'; id: string }, valor: number): T {
+  return aplicarRaiz(curso, fijarPeso(raizItems(curso), `${ref.tipo === 'grupo' ? 'g' : 'c'}:${ref.id}`, valor))
+}
+
+export function normalizarRaiz<T extends ConGrupos>(curso: T): T {
+  return aplicarRaiz(curso, normalizarPesos(raizItems(curso)))
+}
+
+function aplicarGrupo<T extends ConGrupos>(curso: T, items: { id: string; peso: number }[]): T {
+  const m = new Map(items.map((x) => [x.id, x.peso]))
+  return { ...curso, componentes: curso.componentes.map((c) => (m.has(c.id) ? { ...c, peso: m.get(c.id)! } : c)) }
+}
+
+/** Fija el % (dentro de su grupo) de un componente; los demás del grupo se ajustan. */
+export function fijarPesoEnGrupo<T extends ConGrupos>(curso: T, compId: string, valor: number): T {
+  const comp = curso.componentes.find((c) => c.id === compId)
+  if (!comp?.grupoId) return curso
+  return aplicarGrupo(curso, fijarPeso(miembros(curso, comp.grupoId), compId, valor))
+}
+
+export function normalizarGrupo<T extends ConGrupos>(curso: T, grupoId: string): T {
+  return aplicarGrupo(curso, normalizarPesos(miembros(curso, grupoId)))
+}
+
+/** Agrega un componente (al primer nivel o a un grupo) con una parte igual, ajustando a sus hermanos. */
+export function agregarComponente<T extends ConGrupos>(curso: T, nuevo: Componente): T {
+  const ids = new Set(curso.grupos.map((g) => g.id))
+  if (nuevo.grupoId && ids.has(nuevo.grupoId)) {
+    const ultimo = curso.componentes.map((c) => c.grupoId).lastIndexOf(nuevo.grupoId)
+    const componentes = [...curso.componentes.slice(0, ultimo + 1), nuevo, ...curso.componentes.slice(ultimo + 1)]
+    const conNuevo = { ...curso, componentes }
+    return fijarPesoEnGrupo(conNuevo, nuevo.id, 100 / miembros(conNuevo, nuevo.grupoId).length)
+  }
+  const conNuevo = { ...curso, componentes: [...curso.componentes, { ...nuevo, grupoId: null }] }
+  return fijarPesoRaiz(conNuevo, { tipo: 'componente', id: nuevo.id }, 100 / raizItems(conNuevo).length)
+}
+
+/** Quita un componente y reajusta a sus hermanos para que sigan sumando 100 %. */
+export function quitarComponente<T extends ConGrupos>(curso: T, compId: string): T {
+  const comp = curso.componentes.find((c) => c.id === compId)
+  if (!comp) return curso
+  const sin = { ...curso, componentes: curso.componentes.filter((c) => c.id !== compId) }
+  if (comp.grupoId && sin.componentes.some((c) => c.grupoId === comp.grupoId)) return normalizarGrupo(sin, comp.grupoId)
+  // Sin grupo, o su grupo quedó vacío (se elimina): se reajusta el primer nivel.
+  return normalizarRaiz({ ...sin, grupos: sin.grupos.filter((g) => sin.componentes.some((c) => c.grupoId === g.id)) })
 }

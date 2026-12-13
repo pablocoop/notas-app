@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ListChecks, Pencil, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, ListChecks, Pencil, SlidersHorizontal, Trash2, TriangleAlert, ChartNoAxesColumn } from 'lucide-react'
 import { resumir } from '@notas/shared'
 import { useCursos } from '../../store/cursos'
 import { cursoANodo, type Curso } from '../../types/curso'
 import { fmtNota, fmtPct } from '../../lib/formato'
 import { NotaInput } from '../../components/ui/NotaInput'
 import { Simulador } from '../simulador/Simulador'
+import { Analisis } from '../analisis/Analisis'
 import { EncabezadoComponente, PorBloques } from './PorBloques'
 import { sumaNotaFinal } from '../../lib/grupos'
 
-type Pestana = 'simulador' | 'notas'
+type Pestana = 'simulador' | 'analisis' | 'notas'
 
 export function DetalleCurso() {
   const { id } = useParams()
@@ -81,16 +82,23 @@ export function DetalleCurso() {
         </p>
       )}
 
-      <div role="tablist" aria-label="Vista del curso" className="mt-6 flex gap-1 border-b border-linea">
+      <div role="tablist" aria-label="Vista del curso" className="mt-6 flex gap-1 overflow-x-auto border-b border-linea">
         <TabBoton activo={pestana === 'simulador'} onClick={() => setPestana('simulador')}>
           <SlidersHorizontal className="size-4" aria-hidden /> Simulador
+        </TabBoton>
+        <TabBoton activo={pestana === 'analisis'} onClick={() => setPestana('analisis')}>
+          <ChartNoAxesColumn className="size-4" aria-hidden /> Análisis
         </TabBoton>
         <TabBoton activo={pestana === 'notas'} onClick={() => setPestana('notas')}>
           <ListChecks className="size-4" aria-hidden /> Registrar notas
         </TabBoton>
       </div>
 
-      <div className="pt-5">{pestana === 'simulador' ? <Simulador curso={curso} /> : <RegistroNotas curso={curso} pesos={resumen.pesosEfectivos} />}</div>
+      <div className="pt-5">
+        {pestana === 'simulador' && <Simulador curso={curso} />}
+        {pestana === 'analisis' && <Analisis curso={curso} onUsar={() => setPestana('simulador')} />}
+        {pestana === 'notas' && <RegistroNotas curso={curso} pesos={resumen.pesosEfectivos} />}
+      </div>
     </section>
   )
 }
@@ -111,7 +119,7 @@ function TabBoton({ activo, onClick, children }: { activo: boolean; onClick: () 
       role="tab"
       aria-selected={activo}
       onClick={onClick}
-      className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition ${
+      className={`-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition ${
         activo ? 'border-tinta text-tinta' : 'border-transparent text-tenue hover:text-tinta'
       }`}
     >

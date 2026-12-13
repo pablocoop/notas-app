@@ -29,12 +29,19 @@ export interface Plantilla {
   crear: () => Estructura
 }
 
+const grupo = (nombre: string, peso: number): Grupo => ({ id: nuevoId(), nombre, peso })
+
 export const PLANTILLAS: Plantilla[] = [
   {
-    id: 'nc-nt',
-    nombre: 'Nota Controles 60 % (Controles + Examen) · Tareas 40 %',
+    id: 'teo-pra',
+    nombre: 'Teórico 60 % + Práctico 40 %',
+    crear: () => ({ grupos: [], componentes: [comp('Teórico', 60, 'P', 3), comp('Práctico', 40, 'Lab', 4)] }),
+  },
+  {
+    id: 'ce-t',
+    nombre: '(Controles + Examen) 60 % + Tareas 40 %',
     crear: () => {
-      const nc: Grupo = { id: nuevoId(), nombre: 'Nota Controles', peso: 60 }
+      const nc = grupo('Nota Controles', 60)
       return {
         grupos: [nc],
         componentes: [comp('Controles', 60, 'C', 3, [], nc.id), comp('Examen', 40, 'Examen', 1, [], nc.id), comp('Tareas', 40, 'T', 4)],
@@ -42,31 +49,26 @@ export const PLANTILLAS: Plantilla[] = [
     },
   },
   {
-    id: 'cte',
-    nombre: 'Controles 30 % · Tareas 40 % · Examen 30 % (sin grupos)',
-    crear: () => ({ grupos: [], componentes: [comp('Controles', 30, 'C', 3), comp('Tareas', 40, 'T', 4), comp('Examen', 30, 'Examen', 1)] }),
-  },
-  {
-    id: 'cse',
-    nombre: 'Controles 30 % · Solemnes 40 % · Examen 30 %',
-    crear: () => ({ grupos: [], componentes: [comp('Controles', 30, 'C', 3), comp('Solemnes', 40, 'S', 2), comp('Examen', 30, 'Examen', 1)] }),
-  },
-  {
-    id: 'tp',
-    nombre: 'Tareas 40 % · Pruebas 60 %',
-    crear: () => ({ grupos: [], componentes: [comp('Tareas', 40, 'T', 4), comp('Pruebas', 60, 'P', 3)] }),
-  },
-  {
-    id: 'lab',
-    nombre: 'Laboratorios 25 % · Proyecto 25 % · Pruebas 50 %',
-    crear: () => ({ grupos: [], componentes: [comp('Laboratorios', 25, 'Lab', 5), comp('Proyecto', 25, 'Proyecto', 1), comp('Pruebas', 50, 'P', 2)] }),
-  },
-  {
-    id: '3p',
-    nombre: '3 pruebas iguales',
-    crear: () => ({ grupos: [], componentes: [comp('Pruebas', 100, 'P', 3)] }),
+    id: 'ce-tej',
+    nombre: '(Controles + Examen) 60 % + (Tareas + Ejercicios) 40 %',
+    crear: () => {
+      const nc = grupo('Nota Controles', 60)
+      const nt = grupo('Nota Tareas', 40)
+      return {
+        grupos: [nc, nt],
+        componentes: [
+          comp('Controles', 60, 'C', 3, [], nc.id),
+          comp('Examen', 40, 'Examen', 1, [], nc.id),
+          comp('Tareas', 70, 'T', 4, [], nt.id),
+          comp('Ejercicios', 30, 'Ej', 5, [], nt.id),
+        ],
+      }
+    },
   },
 ]
+
+/** Plantilla con la que parte un curso nuevo. */
+export const PLANTILLA_POR_DEFECTO = PLANTILLAS.find((p) => p.id === 'ce-t')!
 
 export function cursoVacio(): Curso {
   const t = new Date().toISOString()
@@ -76,7 +78,7 @@ export function cursoVacio(): Curso {
     codigo: '',
     escala: { ...ESCALA_POR_DEFECTO },
     notaObjetivo: ESCALA_POR_DEFECTO.aprobacion,
-    ...PLANTILLAS[0].crear(),
+    ...PLANTILLA_POR_DEFECTO.crear(),
     creadoEn: t,
     actualizadoEn: t,
   }
