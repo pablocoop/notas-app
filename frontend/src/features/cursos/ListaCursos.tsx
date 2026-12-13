@@ -7,6 +7,7 @@ import { cursoEjemplo } from '../../lib/plantillas'
 import { TarjetaCurso } from './TarjetaCurso'
 import { useSesion } from '../../store/sesion'
 import { useImportarExportar } from '../respaldo/useImportarExportar'
+import { BotonGuardarServidor } from '../respaldo/GuardarServidor'
 
 
 export function ListaCursos() {
@@ -28,6 +29,7 @@ export function ListaCursos() {
         </div>
         <div className="flex flex-wrap gap-2">
           {botones}
+          <BotonGuardarServidor onAviso={avisar} />
           <Link to="/curso/nuevo" className="btn-pri">
             <Plus className="size-4" aria-hidden /> Nuevo curso
           </Link>

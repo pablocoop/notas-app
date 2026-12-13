@@ -6,7 +6,7 @@ import { CLASES_TONO } from '../../lib/estado'
 import { useCursos } from '../../store/cursos'
 import { ErrorSeed, LARGO_MINIMO_CLAVE } from '../../lib/cifrado'
 import { descargarJson, mensajeGuardado, textoImportacion } from '../../lib/respaldo'
-import { cerrarSesion, copiaCifradaDeSesion, crearUsuarioEnServidor, iniciarSesion, type EstadoServidor } from '../../lib/sincronizacion'
+import { cerrarSesion, copiaCifradaDeSesion, crearUsuarioEnServidor, iniciarSesion } from '../../lib/sincronizacion'
 import { BotonGuardarServidor } from './GuardarServidor'
 
 type Aviso = (tipo: 'ok' | 'error', texto: string) => void
@@ -56,7 +56,7 @@ export function PaginaDatos({ enfocar = false }: { enfocar?: boolean }) {
             <ShieldCheck className="size-4 text-tenue" aria-hidden /> Sesión
           </h2>
           {sesion.activa ? (
-            <SesionActiva servidor={servidor} recordada={sesion.recordada} usuario={sesion.usuario} onAviso={onAviso} onCambioSesion={onCambioSesion} />
+            <SesionActiva recordada={sesion.recordada} usuario={sesion.usuario} onAviso={onAviso} onCambioSesion={onCambioSesion} />
           ) : servidor.api || servidor.hayDatos ? (
             <IniciarSesion conUsuario={servidor.api} onAviso={onAviso} onListo={onCambioSesion} />
           ) : (
@@ -247,15 +247,15 @@ function IniciarSesion({ conUsuario, onAviso, onListo }: { conUsuario: boolean; 
   )
 }
 
-function SesionActiva(props: { servidor: EstadoServidor; recordada: boolean; usuario: string | null; onAviso: Aviso; onCambioSesion: () => void }) {
-  const { servidor, recordada, usuario, onAviso, onCambioSesion } = props
+function SesionActiva(props: { recordada: boolean; usuario: string | null; onAviso: Aviso; onCambioSesion: () => void }) {
+  const { recordada, usuario, onAviso, onCambioSesion } = props
   const exportar = useCursos((s) => s.exportar)
   const hayCursos = useCursos((s) => s.cursos.length > 0)
   return (
     <div className="mt-2 space-y-2">
       <p className="text-sm text-tenue">Sesión iniciada{usuario ? <> como «{usuario}»</> : ''}{recordada ? ' y recordada en este dispositivo' : ' (hasta cerrar esta página)'}.</p>
       <div className="flex flex-wrap gap-2">
-        {servidor.escritura && hayCursos && <BotonGuardarServidor onAviso={onAviso} onOlvidado={onCambioSesion} />}
+        <BotonGuardarServidor onAviso={onAviso} />
         <button
           className="btn-sec"
           disabled={!hayCursos}

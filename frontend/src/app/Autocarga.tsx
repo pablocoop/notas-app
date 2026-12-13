@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CloudDownload, X } from 'lucide-react'
 import { useCursos } from '../store/cursos'
+import { useSesion } from '../store/sesion'
 import { autocargar } from '../lib/sincronizacion'
 import { textoImportacion } from '../lib/respaldo'
 
@@ -18,6 +19,7 @@ export function Autocarga() {
     void autocargar((d) => importar(d, 'mas-reciente')).then((r) => {
       if (!vigente) return
       if (r.estado === 'actualizado') setAviso({ tipo: 'ok', texto: `Datos actualizados desde el servidor. ${textoImportacion(r.resultado)}` })
+      if (r.estado === 'clave-cambiada') void useSesion.getState().refrescar()
       if (r.estado === 'clave-cambiada') setAviso({ tipo: 'pedir', texto: 'La contraseña de los datos del servidor cambió. Vuelve a iniciar sesión para seguir cargándolos.' })
     })
     return () => {
