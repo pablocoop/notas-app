@@ -58,19 +58,30 @@ export const cursoSchema = z.object({
 
 export const VERSION_DATOS = 3
 
+/** Estado del simulador de un curso: notas fijadas y si se aproxima la nota final. */
+export const simulacionSchema = z.object({
+  bloqueos: z.record(z.string(), z.number()),
+  considerarRedondeo: z.boolean(),
+  /** Última edición del simulador (independiente de la del curso). Vacío en datos antiguos. */
+  actualizadoEn: z.string().default(''),
+})
+
 export const respaldoSchema = z.object({
   app: z.literal('notasdenotas'),
   /** v1: pesos de evaluación relativos (1, 1, 1). v2: porcentajes del componente. v3: grupos de ponderación. */
   version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   exportadoEn: z.string(),
   cursos: z.array(cursoSchema),
+  /** Simulador por curso (opcional: los respaldos anteriores no lo traían). */
+  simulaciones: z.record(z.string(), simulacionSchema).default({}),
 })
 
 export type Evaluacion = z.infer<typeof evaluacionSchema>
 export type Componente = z.infer<typeof componenteSchema>
 export type Grupo = z.infer<typeof grupoSchema>
 export type Curso = z.infer<typeof cursoSchema>
-export type Respaldo = z.infer<typeof respaldoSchema>
+export type Respaldo = z.input<typeof respaldoSchema>
+export type Simulacion = z.infer<typeof simulacionSchema>
 
 /**
  * La meta va en la escala (1 decimal en 1,0–7,0). La aproximación de la nota final

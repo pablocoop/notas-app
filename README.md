@@ -21,7 +21,7 @@ Aplicación web para registrar cursos con sus ponderaciones y estimar las notas 
   - Al moverla, queda **fijada** y las demás se recalculan al instante. El candado la libera.
   - Muestra si el objetivo está asegurado, es alcanzable o es inalcanzable, la nota final proyectada y el rango posible (piso–techo).
   - Opción de considerar el redondeo de la nota final (un 3,95 se informa como 4,0).
-- **Exportar / Importar** (al inicio de la página): descarga una copia JSON de tus cursos o carga una copia (normal o cifrada; si es cifrada, pide su contraseña).
+- **Exportar / Importar** (al inicio de la página): descarga una copia JSON de tus cursos o carga una copia (normal o cifrada; si es cifrada, pide su contraseña). Las copias (y lo que se guarda en el servidor) incluyen el estado del simulador: notas fijadas y la casilla «Aproximar», que se combinan por fecha de edición igual que los cursos.
 - **Tus datos** (botón en la esquina superior; página `#/datos`, visible para cualquier visitante, sin textos personales): aviso de uso, **sesión** (iniciar, mantener en el dispositivo, guardar en el servidor, copia cifrada, cerrar) y borrar los datos del navegador.
 - **Datos guardados en el servidor**: si hay una copia cifrada publicada, en **Tus datos → Sesión** se inicia sesión con su contraseña y los cursos se cargan en el navegador. Con «Mantener la sesión en este dispositivo», la página carga sola las versiones nuevas al abrirse (ideal en el celular) y, si está habilitado, **Guardar en el servidor** sube los cambios. Ver [Datos en el servidor](#datos-en-el-servidor-tus-cursos-en-cualquier-equipo).
 

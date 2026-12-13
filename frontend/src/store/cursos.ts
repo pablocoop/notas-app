@@ -1,15 +1,10 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { VERSION_DATOS, metaEnEscala, normalizarMeta, pesosAPorcentaje, respaldoSchema, type Curso, type Respaldo } from '../types/curso'
+import { VERSION_DATOS, metaEnEscala, normalizarMeta, pesosAPorcentaje, respaldoSchema, type Curso, type Respaldo, type Simulacion } from '../types/curso'
 
 // Persistencia local: el servidor del DCC solo sirve archivos estáticos,
 // así que en este MVP los datos viven en el navegador (localStorage).
 // La API REST de arch.md §8 reemplazará este store en la fase 2.
-
-interface Simulacion {
-  bloqueos: Record<string, number>
-  considerarRedondeo: boolean
-}
 
 interface EstadoCursos {
   cursos: Curso[]
@@ -43,7 +38,7 @@ export interface ResultadoImportacion {
   conservados: number
 }
 
-const SIM_DEFECTO: Simulacion = { bloqueos: {}, considerarRedondeo: true }
+const SIM_DEFECTO: Simulacion = { bloqueos: {}, considerarRedondeo: true, actualizadoEn: '' }
 const ahora = () => new Date().toISOString()
 
 export const simulacionDe = (s: EstadoCursos, cursoId: string): Simulacion => s.simulaciones[cursoId] ?? SIM_DEFECTO
@@ -55,7 +50,7 @@ export const useCursos = create<EstadoCursos>()(
         set((s) => ({ cursos: s.cursos.map((c) => (c.id === id ? { ...fn(c), actualizadoEn: ahora() } : c)) }))
 
       const actualizarSim = (id: string, fn: (s: Simulacion) => Simulacion) =>
-        set((s) => ({ simulaciones: { ...s.simulaciones, [id]: fn(s.simulaciones[id] ?? SIM_DEFECTO) } }))
+        set((s) => ({ simulaciones: { ...s.simulaciones, [id]: { ...fn(s.simulaciones[id] ?? SIM_DEFECTO), actualizadoEn: ahora() } } }))
 
       return {
         cursos: [],
@@ -121,7 +116,19 @@ export const useCursos = create<EstadoCursos>()(
 
         borrarTodo: () => set({ cursos: [], simulaciones: {} }),
 
-        exportar: () => ({ app: 'notasdenotas', version: VERSION_DATOS, exportadoEn: ahora(), cursos: get().cursos }),
+        exportar: () => {
+          const { cursos, simulaciones } = get()
+          // El simulador (notas fijadas, aproximación) viaja con los cursos: si no, al guardar
+          // en el servidor o exportar se perdían las notas fijadas.
+          const ids = new Set(cursos.map((c) => c.id))
+          return {
+            app: 'notasdenotas',
+            version: VERSION_DATOS,
+            exportadoEn: ahora(),
+            cursos,
+            simulaciones: Object.fromEntries(Object.entries(simulaciones).filter(([id]) => ids.has(id))),
+          }
+        },
 
         importar: (datos, estrategia = 'reemplazar') => {
           const respaldo = respaldoSchema.parse(datos)
@@ -129,17 +136,31 @@ export const useCursos = create<EstadoCursos>()(
           const resultado: ResultadoImportacion = { nuevos: 0, actualizados: 0, conservados: 0 }
           set((s) => {
             const porId = new Map(s.cursos.map((c) => [c.id, c]))
+            const simulaciones = { ...s.simulaciones }
             for (const c of entrantes) {
               const local = porId.get(c.id)
+              // El simulador se combina aparte del curso, con su propia fecha de edición.
+              const simEntrante = respaldo.simulaciones[c.id]
+              const simLocal = s.simulaciones[c.id]
+              let simCambio = false
+              if (simEntrante && JSON.stringify(simEntrante) !== JSON.stringify(simLocal)) {
+                if (estrategia !== 'mas-reciente' || !simLocal || simEntrante.actualizadoEn > (simLocal.actualizadoEn ?? '')) {
+                  simulaciones[c.id] = simEntrante
+                  simCambio = true
+                }
+              }
               if (!local) resultado.nuevos++
-              else if (local.actualizadoEn === c.actualizadoEn && JSON.stringify(local) === JSON.stringify(c)) continue
-              else if (estrategia === 'mas-reciente' && local.actualizadoEn > c.actualizadoEn) {
-                resultado.conservados++
+              else if (local.actualizadoEn === c.actualizadoEn && JSON.stringify(local) === JSON.stringify(c)) {
+                if (simCambio) resultado.actualizados++
+                continue
+              } else if (estrategia === 'mas-reciente' && local.actualizadoEn > c.actualizadoEn) {
+                if (simCambio) resultado.actualizados++
+                else resultado.conservados++
                 continue
               } else resultado.actualizados++
               porId.set(c.id, c)
             }
-            return { cursos: [...porId.values()] }
+            return { cursos: [...porId.values()], simulaciones }
           })
           return resultado
         },
