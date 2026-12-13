@@ -8,12 +8,18 @@ export function AbrirCifrada({ onCerrar, onAbrir }: { onCerrar: () => void; onAb
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const enviar = async (ev: FormEvent) => {
+  const enviar = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault()
+    if (cargando) return
+    // Valor del campo, no del estado: el autocompletado del navegador no avisa a React.
+    const campo = ev.currentTarget.elements.namedItem('clave')
+    const valor = campo instanceof HTMLInputElement ? campo.value : clave
+    setClave(valor)
+    if (!valor) return setError('Escribe la contraseña.')
     setCargando(true)
     setError(null)
     try {
-      await onAbrir(clave)
+      await onAbrir(valor)
     } catch (e) {
       setError(e instanceof ErrorSeed ? e.message : 'La copia no tiene el formato esperado.')
     } finally {
@@ -34,6 +40,7 @@ export function AbrirCifrada({ onCerrar, onAbrir }: { onCerrar: () => void; onAb
       <div className="mt-2 flex flex-wrap gap-2">
         <input
           id="clave-copia"
+          name="clave"
           type="password"
           autoComplete="current-password"
           autoFocus
@@ -41,7 +48,7 @@ export function AbrirCifrada({ onCerrar, onAbrir }: { onCerrar: () => void; onAb
           value={clave}
           onChange={(e) => setClave(e.target.value)}
         />
-        <button type="submit" disabled={!clave || cargando} className="btn-pri">
+        <button type="submit" disabled={cargando} className="btn-pri">
           {cargando && <LoaderCircle className="size-4 animate-spin" aria-hidden />} Abrir
         </button>
       </div>

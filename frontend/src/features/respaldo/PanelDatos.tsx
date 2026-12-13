@@ -11,6 +11,12 @@ import { BotonGuardarServidor } from './GuardarServidor'
 
 type Aviso = (tipo: 'ok' | 'error', texto: string) => void
 
+/** Valor actual de un campo del formulario (incluye lo que llenó el autocompletado). */
+const valorDe = (form: HTMLFormElement, nombre: string) => {
+  const campo = form.elements.namedItem(nombre)
+  return campo instanceof HTMLInputElement ? campo.value : ''
+}
+
 /**
  * Página «Tus datos» (botón de la cabecera): aviso de uso y sesión.
  * Textos válidos para cualquier visitante. `enfocar`: la ruta fija #/sincronizar
@@ -125,11 +131,22 @@ function IniciarSesion({ conUsuario, onAviso, onListo }: { conUsuario: boolean; 
 
   const corta = crear !== null && clave.length > 0 && clave.length < LARGO_MINIMO_CLAVE
   const distinta = crear !== null && repetida.length > 0 && repetida !== clave
-  const puedeEnviar = !!clave && !cargando && (crear === null || (clave.length >= LARGO_MINIMO_CLAVE && clave === repetida))
 
-  const enviar = async (ev: FormEvent) => {
+  const enviar = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault()
-    if (!puedeEnviar) return
+    if (cargando) return
+    // Se leen los campos del formulario, no del estado: el autocompletado del navegador
+    // (gestor de contraseñas) llena los campos sin avisar a React, y con el botón
+    // deshabilitado según el estado, el clic no hacía nada (solo funcionaba Enter).
+    const usuario = valorDe(ev.currentTarget, 'usuario')
+    const clave = valorDe(ev.currentTarget, 'clave')
+    const repetida = valorDe(ev.currentTarget, 'repetida')
+    setUsuario(usuario)
+    setClave(clave)
+    setRepetida(repetida)
+    if (!clave) return setError('Escribe la contraseña.')
+    if (crear && clave.length < LARGO_MINIMO_CLAVE) return setError(`La contraseña debe tener al menos ${LARGO_MINIMO_CLAVE} caracteres.`)
+    if (crear && repetida !== clave) return setError('Las contraseñas no coinciden.')
     setCargando(true)
     setError(null)
     try {
@@ -170,6 +187,7 @@ function IniciarSesion({ conUsuario, onAviso, onListo }: { conUsuario: boolean; 
             </label>
             <input
               id="usuario-sesion"
+              name="usuario"
               type="text"
               autoComplete="username"
               autoCapitalize="none"
@@ -187,6 +205,7 @@ function IniciarSesion({ conUsuario, onAviso, onListo }: { conUsuario: boolean; 
         </label>
         <input
           id="clave-sesion"
+          name="clave"
           type="password"
           autoComplete={crear ? 'new-password' : 'current-password'}
           value={clave}
@@ -201,6 +220,7 @@ function IniciarSesion({ conUsuario, onAviso, onListo }: { conUsuario: boolean; 
             </label>
             <input
               id="clave-repetida"
+              name="repetida"
               type="password"
               autoComplete="new-password"
               autoFocus
@@ -211,7 +231,7 @@ function IniciarSesion({ conUsuario, onAviso, onListo }: { conUsuario: boolean; 
             />
           </>
         )}
-        <button type="submit" disabled={!puedeEnviar} className="btn-pri">
+        <button type="submit" disabled={cargando} className="btn-pri">
           {cargando ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <LogIn className="size-4" aria-hidden />}
           {crear ? 'Crear y guardar' : cargando ? 'Entrando…' : 'Iniciar sesión'}
         </button>
