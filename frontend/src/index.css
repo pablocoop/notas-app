@@ -84,8 +84,14 @@ input[type='range'].slider-nota::-moz-range-thumb {
   border: 3px solid var(--color-barra);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
 }
-input[type='range'].slider-nota.libre {
-  --color-barra: color-mix(in srgb, var(--color-acento) 45%, white);
+/* Nota necesaria (calculada por el motor): control relleno del color del estado. */
+input[type='range'].slider-nota.libre::-webkit-slider-thumb {
+  background: var(--color-barra);
+  border-color: white;
+}
+input[type='range'].slider-nota.libre::-moz-range-thumb {
+  background: var(--color-barra);
+  border-color: white;
 }
 
 @layer components {

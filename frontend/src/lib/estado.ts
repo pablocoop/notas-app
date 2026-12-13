@@ -87,6 +87,14 @@ export const CLASES_TONO: Record<Tono, string> = {
   neutro: 'bg-white text-tenue border-linea',
 }
 
+/** Fondo sólido para destacar la nota necesaria (texto blanco). */
+export const PILDORA_TONO: Record<Tono, string> = {
+  ok: 'bg-ok text-white',
+  meta: 'bg-meta text-white',
+  mal: 'bg-mal text-white',
+  neutro: 'bg-tinta text-white',
+}
+
 export const COLOR_TONO: Record<Tono, string> = {
   ok: 'var(--color-ok)',
   meta: 'var(--color-meta)',
@@ -99,4 +107,35 @@ export const ETIQUETA_TONO: Record<Tono, string> = {
   meta: 'Meta alcanzable',
   mal: 'Meta no alcanza',
   neutro: '',
+}
+
+export interface NotaBloque {
+  /** Promedio ponderado (por % de cada evaluación) de lo que tiene valor; null si nada. */
+  nota: number | null
+  /** true si todas sus evaluaciones tienen valor (rendida, fijada o necesaria). */
+  completa: boolean
+}
+
+/**
+ * Nota de cada componente y de cada grupo. Con `valores` (notas fijadas/necesarias
+ * del simulador) es la nota proyectada; sin ellos, el promedio parcial de lo rendido.
+ */
+export function notasPorBloque(curso: Curso, valores: Record<string, number> = {}): Record<string, NotaBloque> {
+  const res: Record<string, NotaBloque> = {}
+  for (const c of curso.componentes) {
+    const con = c.evaluaciones.map((e) => ({ p: e.peso, v: e.nota ?? valores[e.id] })).filter((x): x is { p: number; v: number } => x.v !== undefined)
+    const suma = con.reduce((a, x) => a + x.p, 0)
+    const nota = con.length === 0 ? null : suma > 0 ? con.reduce((a, x) => a + x.p * x.v, 0) / suma : con.reduce((a, x) => a + x.v, 0) / con.length
+    res[c.id] = { nota, completa: con.length === c.evaluaciones.length && c.evaluaciones.length > 0 }
+  }
+  for (const g of curso.grupos) {
+    const miembros = curso.componentes.filter((c) => c.grupoId === g.id)
+    const con = miembros.filter((c) => res[c.id].nota !== null)
+    const suma = con.reduce((a, c) => a + c.peso, 0)
+    res[g.id] = {
+      nota: con.length === 0 ? null : suma > 0 ? con.reduce((a, c) => a + c.peso * (res[c.id].nota as number), 0) / suma : null,
+      completa: miembros.length > 0 && miembros.every((c) => res[c.id].completa),
+    }
+  }
+  return res
 }

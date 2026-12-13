@@ -4,7 +4,7 @@ import { objetivoEfectivo, type Escala, type ResultadoEstimacion } from '@notas/
 import { simulacionDe, useCursos } from '../../store/cursos'
 import type { Curso } from '../../types/curso'
 import { fmtCalculo, fmtNota, fmtPct } from '../../lib/formato'
-import { CLASES_TONO, COLOR_TONO, proyeccion, tonoDe, type Tono } from '../../lib/estado'
+import { CLASES_TONO, COLOR_TONO, PILDORA_TONO, notasPorBloque, proyeccion, tonoDe, type Tono } from '../../lib/estado'
 import { SliderNota } from '../../components/ui/SliderNota'
 import { EncabezadoComponente, PorBloques } from '../cursos/PorBloques'
 
@@ -26,6 +26,7 @@ export function Simulador({ curso }: { curso: Curso }) {
   const calculo = useMemo(() => proyeccion(curso, sim.bloqueos, sim.considerarRedondeo), [curso, sim.bloqueos, sim.considerarRedondeo])
 
   const { resumen, estimacion, valores, final } = calculo
+  const notas = useMemo(() => notasPorBloque(curso, valores), [curso, valores])
   const tono = tonoDe(estimacion, curso)
   const nFijadas = Object.keys(valores).filter((id) => sim.bloqueos[id] !== undefined).length
   const nPendientes = Object.keys(valores).length
@@ -101,9 +102,11 @@ export function Simulador({ curso }: { curso: Curso }) {
 
       <PorBloques
         curso={curso}
+        notas={notas}
+        modo="proyectada"
         render={(c, pesoFinal, enGrupo) => (
           <div className="overflow-hidden rounded-xl border border-linea bg-white">
-            <EncabezadoComponente comp={c} pesoFinal={pesoFinal} enGrupo={enGrupo} />
+            <EncabezadoComponente comp={c} pesoFinal={pesoFinal} enGrupo={enGrupo} nota={notas[c.id]} modo="proyectada" escala={e} />
             <ul className="divide-y divide-linea">
               {c.evaluaciones.map((ev) => {
                 const alfa = resumen.pesosEfectivos[ev.id] ?? 0
@@ -137,9 +140,13 @@ export function Simulador({ curso }: { curso: Curso }) {
                         onCambio={(v) => setBloqueo(curso.id, ev.id, redondearPaso(v, e))}
                       />
                     </div>
-                    <p className={`tabular text-right text-lg font-semibold ${fijada ? 'text-acento' : ''}`}>
-                      {fmtNota(valor, e)}
-                      <span className="block text-[10px] font-normal uppercase tracking-wide text-tenue">{fijada ? 'fijada' : 'necesaria'}</span>
+                    <p className="text-right">
+                      <span
+                        className={`tabular inline-block text-lg font-semibold ${fijada ? 'text-acento' : `rounded-md px-2 shadow-sm ${PILDORA_TONO[tono]}`}`}
+                      >
+                        {fmtNota(valor, e)}
+                      </span>
+                      <span className={`block text-[10px] uppercase tracking-wide ${fijada ? 'text-tenue' : 'font-semibold text-tinta'}`}>{fijada ? 'fijada' : 'necesaria'}</span>
                     </p>
                     <button
                       className="btn-icono"
@@ -216,7 +223,7 @@ function BarraFinal(props: { escala: Escala; piso: number; techo: number; objeti
           <span className="tabular opacity-80" title="Valor calculado (2 decimales), antes del redondeo final">({fmtCalculo(final, e)})</span>
         </span>
         <span className="tabular opacity-80">
-          rango posible {fmtCalculo(piso, e)} – {fmtCalculo(techo, e)}
+          rango posible {fmtNota(piso, e)} – {fmtNota(techo, e)}
         </span>
       </div>
       <div className="relative h-3 rounded-full bg-white/70" aria-hidden>

@@ -4,11 +4,12 @@ import { ArrowLeft, ListChecks, Pencil, SlidersHorizontal, Trash2, TriangleAlert
 import { resumir } from '@notas/shared'
 import { useCursos } from '../../store/cursos'
 import { cursoANodo, type Curso } from '../../types/curso'
-import { fmtCalculo, fmtNota, fmtPct } from '../../lib/formato'
+import { fmtNota, fmtPct } from '../../lib/formato'
 import { NotaInput } from '../../components/ui/NotaInput'
 import { Simulador } from '../simulador/Simulador'
 import { Analisis } from '../analisis/Analisis'
 import { EncabezadoComponente, PorBloques } from './PorBloques'
+import { notasPorBloque } from '../../lib/estado'
 import { sumaNotaFinal } from '../../lib/grupos'
 
 type Pestana = 'simulador' | 'analisis' | 'notas'
@@ -69,10 +70,10 @@ export function DetalleCurso() {
       </div>
 
       <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Dato titulo="Promedio actual" valor={resumen.parcial === null ? '—' : fmtCalculo(resumen.parcial, e)} nota="sobre lo evaluado" />
+        <Dato titulo="Promedio actual" valor={resumen.parcial === null ? '—' : fmtNota(resumen.parcial, e)} nota="sobre lo evaluado" />
         <Dato titulo="Avance" valor={fmtPct(resumen.avance)} nota="del curso calificado" />
-        <Dato titulo="Piso" valor={fmtCalculo(resumen.piso, e)} nota={`si lo pendiente sale ${fmtNota(e.min, e)}`} />
-        <Dato titulo="Techo" valor={fmtCalculo(resumen.techo, e)} nota={`si lo pendiente sale ${fmtNota(e.max, e)}`} />
+        <Dato titulo="Piso" valor={fmtNota(resumen.piso, e)} nota={`si lo pendiente sale ${fmtNota(e.min, e)}`} />
+        <Dato titulo="Techo" valor={fmtNota(resumen.techo, e)} nota={`si lo pendiente sale ${fmtNota(e.max, e)}`} />
       </dl>
 
       {Math.abs(sumaPesos - 100) > 0.01 && (
@@ -129,15 +130,17 @@ function TabBoton({ activo, onClick, children }: { activo: boolean; onClick: () 
 }
 
 function RegistroNotas({ curso, pesos }: { curso: Curso; pesos: Record<string, number> }) {
+  const notas = notasPorBloque(curso)
   const setNota = useCursos((s) => s.setNota)
   return (
     <div className="space-y-4">
       <p className="text-sm text-tenue">Escribe la nota de cada evaluación rendida (acepta coma o punto). Deja el campo vacío si aún está pendiente.</p>
       <PorBloques
         curso={curso}
+        notas={notas}
         render={(c, pesoFinal, enGrupo) => (
         <div className="overflow-hidden rounded-xl border border-linea bg-white">
-          <EncabezadoComponente comp={c} pesoFinal={pesoFinal} enGrupo={enGrupo} />
+          <EncabezadoComponente comp={c} pesoFinal={pesoFinal} enGrupo={enGrupo} nota={notas[c.id]} modo="actual" escala={curso.escala} />
           <ul className="divide-y divide-linea">
             {c.evaluaciones.map((ev) => (
               <li key={ev.id} className="flex items-center justify-between gap-3 px-4 py-2">

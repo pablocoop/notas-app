@@ -3,19 +3,11 @@ import { Lock } from 'lucide-react'
 import type { ResultadoEstimacion } from '@notas/shared'
 import { simulacionDe, useCursos } from '../../store/cursos'
 import { CLASES_TONO, ETIQUETA_TONO, bloqueosVigentes, estadoCurso, proyeccion, tonoDe } from '../../lib/estado'
-import { fmtCalculo, fmtNota, fmtPct } from '../../lib/formato'
+import { fmtNota, fmtPct } from '../../lib/formato'
 import { bloques, pesosFinalesComponentes } from '../../lib/grupos'
-import type { Componente, Curso } from '../../types/curso'
+import type { Curso } from '../../types/curso'
 
 const pct = (v: number) => `${Number(v.toFixed(1)).toLocaleString('es-CL')} %`
-
-/** Promedio (ponderado por su %) de las evaluaciones ya rendidas de un componente. */
-function promedioComponente(c: Componente): number | null {
-  const rendidas = c.evaluaciones.filter((e) => e.nota !== null)
-  const peso = rendidas.reduce((a, e) => a + e.peso, 0)
-  if (rendidas.length === 0) return null
-  return peso > 0 ? rendidas.reduce((a, e) => a + e.peso * (e.nota as number), 0) / peso : rendidas.reduce((a, e) => a + (e.nota as number), 0) / rendidas.length
-}
 
 function textoNecesaria(r: ResultadoEstimacion, curso: Curso, nFijadas: number): { titulo: string; valor: string; detalle: string } {
   const e = curso.escala
@@ -57,27 +49,7 @@ export function TarjetaCurso({ curso }: { curso: Curso }) {
   const nPendientes = curso.componentes.reduce((acc, c) => acc + c.evaluaciones.filter((x) => x.nota === null).length, 0)
   const nPorCalcular = nPendientes - nFijadas
   const finales = pesosFinalesComponentes(curso)
-  const fijadasPorComp = (c: Componente) => c.evaluaciones.filter((x) => x.id in fijadas).length
   const nEval = curso.componentes.reduce((a, c) => a + c.evaluaciones.length, 0)
-
-  const filaComponente = (c: Componente, sangria: boolean) => {
-    const prom = promedioComponente(c)
-    const nf = fijadasPorComp(c)
-    return (
-      <li key={c.id} className={`flex items-baseline justify-between gap-2 ${sangria ? 'pl-3' : ''}`}>
-        <span className="min-w-0 truncate">
-          {c.nombre || 'Sin nombre'} <span className="tabular text-tenue">{pct(finales[c.id] ?? 0)}</span>
-          {nf > 0 && (
-            <span className="ml-1 inline-flex items-center gap-0.5 text-acento" title={`${nf} nota(s) fijada(s) en el simulador`}>
-              <Lock className="size-3" aria-hidden />
-              {nf}
-            </span>
-          )}
-        </span>
-        <span className="tabular shrink-0 text-tenue">{prom === null ? 'pendiente' : `prom. ${fmtCalculo(prom, e)}`}</span>
-      </li>
-    )
-  }
 
   return (
     <Link
@@ -95,58 +67,64 @@ export function TarjetaCurso({ curso }: { curso: Curso }) {
         <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium ${CLASES_TONO[tono]}`}>{ETIQUETA_TONO[tono]}</span>
       </div>
 
-      <ul className="mt-3 space-y-0.5 text-xs" aria-label="Componentes">
-        {bloques(curso).map((b) =>
-          b.tipo === 'componente' ? (
-            filaComponente(b.componente, false)
-          ) : (
-            <li key={b.grupo.id}>
-              <p className="flex justify-between gap-2 font-medium">
-                <span className="truncate">{b.grupo.nombre || 'Grupo'}</span>
-                <span className="tabular text-tenue">{pct(b.grupo.peso)}</span>
-              </p>
-              <ul className="space-y-0.5">{b.componentes.map((c) => filaComponente(c, true))}</ul>
-            </li>
-          ),
-        )}
-      </ul>
+      <div className="mt-3 grid flex-1 grid-cols-[minmax(0,1fr)_minmax(0,10.5rem)] gap-4 border-t border-linea pt-3">
+        {/* Principal: nota mínima necesaria */}
+        <div className="min-w-0">
+          <p className="text-xs text-tenue">{principal.titulo}</p>
+          <p className={`tabular text-4xl font-semibold leading-tight ${COLOR_TEXTO[tonoSim]}`}>{principal.valor}</p>
+          <p className="text-xs text-tenue">{principal.detalle}</p>
+          {nFijadas > 0 && sinSimular.valor !== principal.valor && (
+            <p className="mt-1 text-xs text-tenue">
+              Sin simular: <span className="tabular font-medium text-tinta">{sinSimular.valor}</span>
+            </p>
+          )}
+          {nFijadas > 0 && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-acento-suave px-2 py-1 text-xs text-acento">
+              <Lock className="size-3" aria-hidden />
+              {nFijadas} fijada{nFijadas === 1 ? '' : 's'} · {nPorCalcular} por calcular
+            </p>
+          )}
+        </div>
 
-      <div className="mt-auto border-t border-linea pt-3">
-        <p className="text-xs text-tenue">{principal.titulo}</p>
-        <p className="flex flex-wrap items-baseline gap-x-2">
-          <span className={`tabular text-3xl font-semibold leading-tight ${COLOR_TEXTO[tonoSim]}`}>{principal.valor}</span>
-          <span className="text-xs text-tenue">{principal.detalle}</span>
-        </p>
-        {nFijadas > 0 && sinSimular.valor !== principal.valor && (
-          <p className="text-xs text-tenue">
-            Sin simular: <span className="tabular font-medium text-tinta">{sinSimular.valor}</span> {sinSimular.detalle}
+        {/* Derecha: promedio actual, % de cada componente y avance */}
+        <div className="min-w-0 border-l border-linea pl-3 text-xs">
+          <p className="flex items-baseline justify-between gap-2">
+            <span className="text-tenue">Promedio actual</span>
+            <span className="tabular text-base font-semibold">{parcial === null ? '—' : fmtNota(parcial, e)}</span>
           </p>
-        )}
-
-        <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
-          <div>
-            <dt className="text-tenue">Promedio actual</dt>
-            <dd className="tabular text-base font-medium">{parcial === null ? '—' : fmtCalculo(parcial, e)}</dd>
-            <dd className="text-tenue">avance {fmtPct(avance)}</dd>
-          </div>
-          <div>
-            <dt className="text-tenue">Por rendir</dt>
-            <dd className="tabular text-base font-medium">{fmtPct(1 - avance)}</dd>
-            <dd className="text-tenue">
-              {nPendientes} evaluaci{nPendientes === 1 ? 'ón' : 'ones'}
-            </dd>
-          </div>
-        </dl>
-
-        {nFijadas > 0 && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-acento-suave px-2 py-1 text-xs text-acento">
-            <Lock className="size-3" aria-hidden />
-            Simulación: {nFijadas} fijada{nFijadas === 1 ? '' : 's'} · {nPorCalcular} por calcular
+          <ul className="mt-1.5 space-y-0.5" aria-label="Componentes">
+            {bloques(curso).map((b) =>
+              b.tipo === 'componente' ? (
+                <li key={b.componente.id} className="flex justify-between gap-2">
+                  <span className="truncate">{b.componente.nombre || 'Sin nombre'}</span>
+                  <span className="tabular shrink-0 text-tenue">{pct(finales[b.componente.id] ?? 0)}</span>
+                </li>
+              ) : (
+                <li key={b.grupo.id}>
+                  <p className="flex justify-between gap-2">
+                    <span className="truncate font-medium">{b.grupo.nombre || 'Grupo'}</span>
+                    <span className="tabular shrink-0 text-tenue">{pct(b.grupo.peso)}</span>
+                  </p>
+                  <ul>
+                    {b.componentes.map((c) => (
+                      <li key={c.id} className="flex justify-between gap-2 pl-2 text-tenue">
+                        <span className="truncate">{c.nombre || 'Sin nombre'}</span>
+                        <span className="tabular shrink-0">{pct(finales[c.id] ?? 0)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ),
+            )}
+          </ul>
+          <p className="mt-2 flex justify-between gap-2 text-tenue">
+            <span>Avance</span>
+            <span className="tabular">{fmtPct(avance)}</span>
           </p>
-        )}
-      </div>
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-linea" aria-hidden>
-        <div className="h-full rounded-full bg-tinta" style={{ width: `${base.resumen.avance * 100}%` }} />
+          <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-linea" aria-hidden>
+            <div className="h-full rounded-full bg-tinta" style={{ width: `${avance * 100}%` }} />
+          </div>
+        </div>
       </div>
     </Link>
   )
