@@ -3,9 +3,9 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Plus, TriangleAlert, Ungroup } from 'lucide-react'
 import { resumir } from '@notas/shared'
 import { useCursos } from '../../store/cursos'
-import { cursoANodo, cursoSchema, type Componente, type Curso, type Grupo } from '../../types/curso'
+import { cursoANodo, cursoSchema, esMetaEnEscala, type Componente, type Curso, type Grupo } from '../../types/curso'
 import { PRESETS_ESCALA, presetDe } from '../../lib/escalas'
-import { nuevoId } from '../../lib/formato'
+import { fmtCalculo, fmtNota, nuevoId } from '../../lib/formato'
 import {
   agregarComponente,
   asignarGrupo,
@@ -85,6 +85,10 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
       if (!curso.componentes.some((c) => c.grupoId === g.id)) errs.push(`El grupo «${g.nombre || 'Sin nombre'}» no tiene componentes.`)
     })
     if (curso.notaObjetivo < e.min || curso.notaObjetivo > e.max) errs.push('La nota objetivo debe estar dentro de la escala.')
+    else if (!esMetaEnEscala(curso.notaObjetivo, e))
+      errs.push(
+        `La nota objetivo va con ${e.decimales} decimal${e.decimales === 1 ? '' : 'es'} (p. ej. ${fmtNota(e.aprobacion, e)}). La aproximación (3,95 → 4,0) la aplica la casilla «Aproximar la nota final» del simulador.`,
+      )
     const parsed = cursoSchema.safeParse({ ...curso, nombre: curso.nombre.trim() })
     if (!parsed.success) errs.push(...parsed.error.issues.map((i) => i.message))
     setErrores([...new Set(errs)])
@@ -131,6 +135,10 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
         <div>
           <label className="etiqueta" htmlFor="objetivo">Nota objetivo</label>
           <CampoNumero valor={curso.notaObjetivo} etiqueta="Nota objetivo" min={e.min} onCambio={(v) => set({ notaObjetivo: v })} />
+          <p className="mt-1 text-xs text-tenue">
+            Escríbela en la escala (p. ej. {fmtNota(e.aprobacion, e)}). En el simulador puedes aproximar: una final de {fmtCalculo(e.aprobacion - 0.5 * 10 ** -e.decimales, e)} cuenta
+            como {fmtNota(e.aprobacion, e)}.
+          </p>
         </div>
         <details className="sm:col-span-2">
           <summary className="cursor-pointer text-xs text-tenue hover:text-tinta">Ajustar escala manualmente</summary>

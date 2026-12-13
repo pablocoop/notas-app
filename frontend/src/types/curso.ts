@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Escala, Nodo } from '@notas/shared'
+import { acotar, redondear, type Escala, type Nodo } from '@notas/shared'
 
 // Modelo de datos del MVP (subconjunto de arch.md §6, sin usuario ni periodo).
 // Se guarda en localStorage; estos schemas validan los respaldos importados.
@@ -71,6 +71,24 @@ export type Componente = z.infer<typeof componenteSchema>
 export type Grupo = z.infer<typeof grupoSchema>
 export type Curso = z.infer<typeof cursoSchema>
 export type Respaldo = z.infer<typeof respaldoSchema>
+
+/**
+ * La meta va en la escala (1 decimal en 1,0–7,0). La aproximación de la nota final
+ * (3,95 → 4,0) la aplica solo la casilla «Aproximar» del simulador; una meta 3,95
+ * la aplicaría dos veces. Una meta con más decimales se aproxima: 3,95 → 4,0.
+ */
+export function metaEnEscala(meta: number, escala: Escala): number {
+  return acotar(redondear(meta, escala), escala.min, escala.max)
+}
+
+export function esMetaEnEscala(meta: number, escala: Escala): boolean {
+  return Math.abs(meta * 10 ** escala.decimales - Math.round(meta * 10 ** escala.decimales)) < 1e-6
+}
+
+export function normalizarMeta<T extends Pick<Curso, 'notaObjetivo' | 'escala'>>(curso: T): T {
+  const meta = metaEnEscala(curso.notaObjetivo, curso.escala)
+  return meta === curso.notaObjetivo ? curso : { ...curso, notaObjetivo: meta }
+}
 
 /** Reparte el 100 % del componente en partes iguales. */
 export function repartirIgual<T extends { peso: number }>(evaluaciones: T[]): T[] {

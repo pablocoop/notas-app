@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { VERSION_DATOS, pesosAPorcentaje, respaldoSchema, type Curso, type Respaldo } from '../types/curso'
+import { VERSION_DATOS, metaEnEscala, normalizarMeta, pesosAPorcentaje, respaldoSchema, type Curso, type Respaldo } from '../types/curso'
 
 // Persistencia local: el servidor del DCC solo sirve archivos estáticos,
 // así que en este MVP los datos viven en el navegador (localStorage).
@@ -64,7 +64,7 @@ export const useCursos = create<EstadoCursos>()(
         guardarCurso: (curso) =>
           set((s) => {
             const existe = s.cursos.some((c) => c.id === curso.id)
-            const guardado = { ...curso, actualizadoEn: ahora() }
+            const guardado = { ...normalizarMeta(curso), actualizadoEn: ahora() }
             // Descarta bloqueos de evaluaciones que ya no existen o que ya tienen nota.
             const pendientes = new Set(
               curso.componentes.flatMap((c) => c.evaluaciones.filter((e) => e.nota === null).map((e) => e.id)),
@@ -103,7 +103,7 @@ export const useCursos = create<EstadoCursos>()(
           if (nota !== null) get().setBloqueo(cursoId, evaluacionId, null)
         },
 
-        setObjetivo: (cursoId, objetivo) => actualizarCurso(cursoId, (c) => ({ ...c, notaObjetivo: objetivo })),
+        setObjetivo: (cursoId, objetivo) => actualizarCurso(cursoId, (c) => ({ ...c, notaObjetivo: metaEnEscala(objetivo, c.escala) })),
 
         setBloqueo: (cursoId, evaluacionId, valor) =>
           actualizarSim(cursoId, (sim) => {
@@ -125,7 +125,7 @@ export const useCursos = create<EstadoCursos>()(
 
         importar: (datos, estrategia = 'reemplazar') => {
           const respaldo = respaldoSchema.parse(datos)
-          const entrantes = respaldo.version === 1 ? respaldo.cursos.map(pesosAPorcentaje) : respaldo.cursos
+          const entrantes = (respaldo.version === 1 ? respaldo.cursos.map(pesosAPorcentaje) : respaldo.cursos).map(normalizarMeta)
           const resultado: ResultadoImportacion = { nuevos: 0, actualizados: 0, conservados: 0 }
           set((s) => {
             const porId = new Map(s.cursos.map((c) => [c.id, c]))
@@ -147,7 +147,8 @@ export const useCursos = create<EstadoCursos>()(
     },
     {
       name: 'notasdenotas:v1',
-      version: VERSION_DATOS,
+      // Versión del almacenamiento local (distinta de la del formato de copias).
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       // v1 → v2: pesos de evaluación relativos (1, 1, 1) pasan a % del componente. v2 → v3: grupos.
       migrate: (persistido, version) => {
@@ -157,6 +158,8 @@ export const useCursos = create<EstadoCursos>()(
         // v3: grupos de ponderación (opcionales).
         if (version < 3)
           cursos = cursos.map((c) => ({ ...c, grupos: c.grupos ?? [], componentes: c.componentes.map((k) => ({ ...k, grupoId: k.grupoId ?? null })) }))
+        // v4: la meta va en la escala (una meta 3,95 aplicaba la aproximación dos veces).
+        if (version < 4) cursos = cursos.map(normalizarMeta)
         return { ...estado, cursos }
       },
       partialize: (s) => ({ cursos: s.cursos, simulaciones: s.simulaciones }),

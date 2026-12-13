@@ -84,7 +84,7 @@ export function Simulador({ curso }: { curso: Curso }) {
 
       {/* Resultado */}
       <div className={`rounded-xl border p-4 ${CLASES_TONO[tono]}`} role="status" aria-live="polite">
-        <Mensaje estimacion={estimacion} curso={curso} hayBloqueos={hayBloqueos} />
+        <Mensaje estimacion={estimacion} curso={curso} hayBloqueos={hayBloqueos} umbral={sim.considerarRedondeo && e.redondeo === 'half-up' ? fmtCalculo(objetivoEfectivo(curso.notaObjetivo, e, true), e) : null} />
         <BarraFinal escala={e} piso={resumen.piso} techo={resumen.techo} objetivo={curso.notaObjetivo} final={final} tono={alcanzaObjetivo ? tono : 'mal'} />
       </div>
 
@@ -184,7 +184,7 @@ function Nombre({ nombre, alfa }: { nombre: string; alfa: number }) {
   )
 }
 
-function Mensaje({ estimacion, curso, hayBloqueos }: { estimacion: ResultadoEstimacion; curso: Curso; hayBloqueos: boolean }) {
+function Mensaje({ estimacion, curso, hayBloqueos, umbral }: { estimacion: ResultadoEstimacion; curso: Curso; hayBloqueos: boolean; umbral: string | null }) {
   const e = curso.escala
   const obj = fmtNota(curso.notaObjetivo, e)
   const libres = hayBloqueos ? 'cada evaluación no fijada' : 'cada evaluación pendiente'
@@ -192,7 +192,8 @@ function Mensaje({ estimacion, curso, hayBloqueos }: { estimacion: ResultadoEsti
     case 'alcanzable':
       return (
         <p>
-          <span className="text-lg font-semibold">Necesitas {fmtNota(estimacion.requerida, e)}</span> en {libres} para terminar con {obj}.
+          <span className="text-lg font-semibold">Necesitas {fmtNota(estimacion.requerida, e)}</span> en {libres} para terminar con {obj}
+          {umbral !== null && <span className="text-sm"> (final ≥ {umbral})</span>}.
         </p>
       )
     case 'asegurado':
