@@ -58,15 +58,16 @@ export async function llaveBase(clave: string): Promise<CryptoKey> {
   return subtle().importKey('raw', new TextEncoder().encode(clave.normalize('NFC')), 'PBKDF2', false, ['deriveKey', 'deriveBits'])
 }
 
-const SAL_ESCRITURA = new TextEncoder().encode('notasdenotas:escritura:v1')
-
 /**
  * Token para autorizar escrituras en el servidor. Se deriva de la contraseña con una
- * sal fija y distinta de la de cifrado, así que no sirve para descifrar los datos;
- * el servidor solo guarda su hash.
+ * sal fija y distinta de la de cifrado (así no sirve para descifrar), que incluye al
+ * usuario: la misma contraseña en dos usuarios da tokens distintos. El usuario por
+ * defecto (null) conserva la sal original, para que su contraseña ya registrada siga valiendo.
+ * El servidor solo guarda el hash del token.
  */
-export async function tokenEscritura(base: CryptoKey): Promise<string> {
-  const bits = await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: SAL_ESCRITURA, iterations: ITERACIONES_POR_DEFECTO }, base, 256)
+export async function tokenEscritura(base: CryptoKey, usuario: string | null = null): Promise<string> {
+  const sal = new TextEncoder().encode(usuario ? `notasdenotas:escritura:v1:${usuario}` : 'notasdenotas:escritura:v1')
+  const bits = await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: ITERACIONES_POR_DEFECTO }, base, 256)
   return aBase64(new Uint8Array(bits))
 }
 

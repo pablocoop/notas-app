@@ -7,13 +7,14 @@
 #   DCC_HOST  servidor ssh                     (por defecto: anakena.dcc.uchile.cl)
 #   DCC_DIR   subcarpeta dentro de public_www  (por defecto: notas)
 #   SSH_KEY   llave privada a usar (opcional, p. ej. ~/.ssh/llave-dcc)
+#   DCC_URL   URL pública de la página (solo para pruebas; por defecto se calcula)
 
 DCC_USER="${DCC_USER:-posorio}"
 DCC_HOST="${DCC_HOST:-anakena.dcc.uchile.cl}"
 DCC_DIR="${DCC_DIR:-notas}"
 REMOTE="${DCC_USER}@${DCC_HOST}"
 WEB_DIR="public_www/${DCC_DIR}"
-URL="https://users.dcc.uchile.cl/~${DCC_USER}/${DCC_DIR}/"
+URL="${DCC_URL:-https://users.dcc.uchile.cl/~${DCC_USER}/${DCC_DIR}/}"
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FRONTEND="${RAIZ}/frontend"

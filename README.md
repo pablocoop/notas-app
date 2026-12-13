@@ -159,7 +159,7 @@ Cada deploy reemplaza la carpeta completa. Para publicar una versión anterior: 
 
 La página es pública, así que no muestra instrucciones personales. Esta sección es para quien mantiene el sitio.
 
-**Cómo funciona.** Una *copia protegida* se cifra en el navegador (AES-256-GCM con una clave derivada de la contraseña mediante PBKDF2-SHA-256, 600.000 iteraciones y sal aleatoria). Publicada en `~/public_www/notas/data/seed.enc.json` (o en `~/notas-datos` si habilitaste [Guardar desde la página](#guardar-desde-la-página-opcional)), cualquiera puede descargarla, pero sin la contraseña no revela nada (ni nombres de cursos ni notas). La contraseña nunca sale del navegador.
+**Cómo funciona.** Una *copia protegida* se cifra en el navegador (AES-256-GCM con una clave derivada de la contraseña mediante PBKDF2-SHA-256, 600.000 iteraciones y sal aleatoria). Publicada en `~/public_www/notas/data/seed.enc.json` (o en `~/notas-datos` si habilitaste [Guardar desde la página](#guardar-desde-la-página-y-usuarios-opcional)), cualquiera puede descargarla, pero sin la contraseña no revela nada (ni nombres de cursos ni notas). La contraseña nunca sale del navegador.
 
 **Publicar o actualizar tus cursos** (cada vez que quieras dejarlos al día en el servidor):
 
@@ -176,12 +176,12 @@ Usa siempre la misma contraseña: así los dispositivos recordados siguen cargan
 **En el celular (u otro equipo):**
 
 1. Abre **https://users.dcc.uchile.cl/~posorio/notas/#/sincronizar**. Esa ruta abre **Tus datos** con el campo de contraseña listo y sirve como acceso directo en la pantalla de inicio.
-2. Ingresa la contraseña, marca **Mantener la sesión en este dispositivo** y pulsa **Iniciar sesión**.
+2. Ingresa el usuario (vacío para el usuario por defecto) y la contraseña, marca **Mantener la sesión en este dispositivo** y pulsa **Iniciar sesión**.
 3. Desde entonces, al abrir la página se cargan solas las versiones nuevas (aviso «Datos actualizados desde el servidor»). Si un curso se editó más recientemente en el dispositivo, se conserva esa versión.
 
 «Mantener la sesión» guarda en el navegador una llave **no exportable** (Web Crypto + IndexedDB): permite abrir versiones futuras, pero ni esta página ni otras del dominio pueden leer la contraseña ni la llave. Cualquiera con acceso a ese navegador sí podría ver los cursos, así que no lo uses en equipos compartidos. Ahí usa **Cerrar sesión** y **Borrar datos de este navegador** al terminar.
 
-**Quitar los datos del servidor:** `./scripts/publicar-seed.sh --borrar`. Los deploys (`deploy-dcc.sh`) nunca los borran.
+**Quitar los datos del servidor:** `./scripts/publicar-seed.sh --borrar` (usuario por defecto; `--usuario NOMBRE` para otro). Los deploys (`deploy-dcc.sh`) nunca los borran.
 
 **Recomendaciones de seguridad**
 
@@ -189,17 +189,19 @@ Usa siempre la misma contraseña: así los dispositivos recordados siguen cargan
 - Una vez cargados, los cursos quedan en el `localStorage` del navegador, legible por otras páginas de `users.dcc.uchile.cl`.
 - Si crees que alguien conoce la contraseña, publica una copia nueva con otra contraseña (reemplaza a la anterior).
 
-## Guardar desde la página (opcional)
+## Guardar desde la página y usuarios (opcional)
 
-Permite que cualquier dispositivo recordado (p. ej. el celular) suba sus cambios con **Guardar en el servidor**, sin usar scripts.
+Permite que cualquier dispositivo con la sesión iniciada (p. ej. el celular) suba sus cambios con **Guardar en el servidor**, sin usar scripts, y que otras personas que tú habilites tengan su propio espacio.
 
 **Cómo funciona**
 
-- `api.php` (se sube con el deploy) lee y guarda la copia protegida en `~/notas-datos`, **fuera de `public_www`**: Apache no la sirve directamente y nadie puede usar esa carpeta para publicar archivos bajo tu URL.
-- Los datos llegan **ya cifrados** desde el navegador; el servidor nunca ve los cursos ni la contraseña.
-- Para guardar se exige un *token* derivado de la contraseña en el navegador (PBKDF2, distinto de la clave de cifrado); el servidor solo guarda su hash.
+- `api.php` (se sube con el deploy) lee y guarda copias protegidas en `~/notas-datos/usuarios/<id>/`, **fuera de `public_www`**: Apache no las sirve directamente y nadie puede usar esas carpetas para publicar archivos bajo tu URL. `<id>` es una huella del nombre de usuario (la carpeta no revela el nombre; `--estado` y la API `?accion=id&usuario=…` lo calculan).
+- **Usuario por defecto:** quien inicia sesión **sin escribir usuario** entra como `feña` (`USUARIO_POR_DEFECTO` en `api.php`), con la contraseña de la copia ya publicada. Este usuario también lee los datos de versiones anteriores (`~/notas-datos/seed.enc.json` y `data/seed.enc.json`), así que no hay que migrar nada. Escribir `feña` en el campo de usuario es lo mismo que dejarlo vacío.
+- **Otros usuarios** deben escribir su nombre (no distingue mayúsculas ni espacios a los lados; letras, números, `.`, `_`, `-`). Solo tú los creas con el script; nadie puede registrarse solo.
+- Los datos llegan **ya cifrados** desde el navegador; el servidor nunca ve los cursos ni las contraseñas.
+- Para guardar se exige un *token* derivado de la contraseña y del usuario (PBKDF2, distinto de la clave de cifrado); el servidor solo guarda su hash. Cada usuario solo puede escribir en su carpeta.
 - Si otro dispositivo guardó antes, el servidor rechaza el guardado (versión desactualizada); la app descarga esa versión, combina (gana lo editado más recientemente) y vuelve a guardar.
-- Se conservan las últimas 20 versiones en `~/notas-datos/historial/`.
+- Se conservan las últimas 20 versiones de cada usuario en su carpeta `historial/`.
 
 **Habilitar** (después de `./scripts/deploy-dcc.sh`):
 
@@ -207,19 +209,26 @@ Permite que cualquier dispositivo recordado (p. ej. el celular) suba sus cambios
 ./scripts/configurar-escritura.sh
 ```
 
-Crea `~/notas-datos` y deja que PHP escriba ahí, de una de dos formas:
+Crea `~/notas-datos/usuarios/` y deja que PHP escriba ahí, de una de dos formas:
 
 - **Con ACL** (si el servidor tiene `setfacl`): solo `www-data` puede escribir.
-- **Sin ACL** (caso de anakena): pide escribir «acepto» y deja la carpeta compartida con *sticky bit* (`1777`). Otros usuarios podrían crear archivos ahí, pero **no borrar ni reemplazar** los que crea PHP (probado). Sigue fuera de `public_www`, así que nada de ahí se publica bajo tu URL. En este modo, `publicar-seed.sh` publica la copia como archivo estático mientras la API no tenga datos; desde el primer «Guardar en el servidor», los datos se actualizan desde la página.
+- **Sin ACL** (caso de anakena): pide escribir «acepto» y deja las carpetas compartidas con *sticky bit* (`1777`). Otros usuarios podrían crear archivos ahí, pero **no borrar ni reemplazar** los que crea PHP (probado). Siguen fuera de `public_www`, así que nada de ahí se publica bajo tu URL.
 
-Luego abre una ventana de 30 minutos. Dentro de ella, abre la página en tu computador → **Tus datos → Sesión**:
+Luego abre una ventana de 30 minutos para el usuario por defecto. Dentro de ella, en tu computador → **Tus datos → Sesión**: deja el usuario vacío, escribe la contraseña de la copia publicada, **Iniciar sesión** y luego **Guardar en el servidor**. Esa contraseña queda fijada también para guardar.
 
-- Si ya publicaste una copia cifrada: **Iniciar sesión** con su contraseña y pulsa **Guardar en el servidor**.
-- Si el servidor no tiene datos: elige la contraseña (mín. 12 caracteres) y pulsa **Guardar en el servidor**.
+**Agregar un usuario** (p. ej. `seba`):
 
-Esa contraseña queda fijada también para guardar; la ventana se cierra sola. Luego, en el celular: `…/notas/#/sincronizar` → contraseña → **Mantener la sesión en este dispositivo**.
+```fish
+./scripts/configurar-escritura.sh --nuevo-usuario seba
+```
 
-Otros comandos: `--estado` (permisos y estado de la API), `--reset` (olvidar la contraseña del servidor y abrir la ventana; los datos quedan), `--desactivar` (solo lectura: la página ya no puede guardar).
+Crea su carpeta y abre una ventana de 30 minutos. En ese plazo, la persona abre `…/notas/#/datos`, escribe `seba` y una contraseña (mín. 12 caracteres) y pulsa **Iniciar sesión**: la página le pide repetirla y **Crear y guardar** (sube los cursos que tenga en ese navegador, aunque sean cero). Pasada la ventana sin crearla, vuelve a ejecutar el comando.
+
+Otros comandos: `--estado` (permisos y estado de la API), `--reset [usuario]` (olvidar la contraseña de escritura de ese usuario —sin nombre, el por defecto— y abrir su ventana; los datos quedan y se siguen abriendo con la contraseña anterior). Si alguien **olvidó su contraseña**, sus datos del servidor no se pueden abrir: ejecuta `./scripts/publicar-seed.sh --borrar --usuario NOMBRE` y `./scripts/configurar-escritura.sh --reset NOMBRE`, y que cree una contraseña nueva desde un navegador que tenga sus cursos (las versiones anteriores quedan en `historial/`), `--desactivar` (solo lectura para todos: la página ya no puede guardar; ejecutar el script de nuevo la vuelve a habilitar).
+
+**Publicar una copia por ssh para otro usuario:** `./scripts/publicar-seed.sh --usuario seba copia.enc.json` (y `--borrar --usuario seba`). Con carpetas compartidas, PHP no puede reemplazar archivos subidos por ti, así que la copia queda como `seed.base.enc.json` y solo se usa mientras el usuario no haya guardado desde la página; si ya guardó, el script lo indica y la copia se carga desde la página (Importar → Guardar en el servidor).
+
+**Antes de alojar datos de otras personas** revisa las normas de uso de tu cuenta del DCC: el espacio y la responsabilidad son tuyos.
 
 **Riesgo que debes aceptar.** En el DCC, PHP se ejecuta como `www-data` para *todas* las cuentas (`prueba.php` mostró `proceso=www-data`). Otro usuario del servidor, con un script PHP propio, podría **borrar o dañar** `~/notas-datos`. **No podría leer tus cursos** (están cifrados) ni **falsificarlos** (AES-GCM detecta alteraciones). Si pasara, tus cursos siguen en los navegadores donde los usas, en el historial y en las copias que descargues; vuelve a guardar o publica con el script. Si no quieres aceptar este riesgo, no ejecutes `configurar-escritura.sh` (o usa `--desactivar`) y publica solo con `publicar-seed.sh`.
 

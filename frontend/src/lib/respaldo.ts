@@ -1,3 +1,4 @@
+import { ErrorSeed } from './cifrado'
 import type { ResultadoImportacion } from '../store/cursos'
 
 export function descargarJson(nombre: string, contenido: unknown) {
@@ -18,3 +19,10 @@ export const textoImportacion = (r: ResultadoImportacion) => {
   ].filter(Boolean)
   return partes.length ? `Cursos cargados: ${partes.join(', ')}.` : 'No había cursos para cargar.'
 }
+
+export const mensajeGuardado = (r: { combinado: ResultadoImportacion | null }) =>
+  r.combinado
+    ? `Guardado en el servidor. Antes se combinó una versión más nueva de otro dispositivo (${textoImportacion(r.combinado).replace(/^Cursos cargados: /, '').replace(/\.$/, '')}).`
+    : 'Guardado en el servidor.'
+
+export const mensajeErrorServidor = (e: unknown) => (e instanceof ErrorSeed ? e.message : 'No se pudo guardar en el servidor.')
