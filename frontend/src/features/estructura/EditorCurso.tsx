@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Plus, TriangleAlert, Ungroup } from 'lucide-react'
+import { ArrowLeft, Plus, Check, Ungroup } from 'lucide-react'
 import { resumir } from '@notas/shared'
 import { useCursos } from '../../store/cursos'
 import { cursoANodo, cursoSchema, esMetaEnEscala, type Componente, type Curso, type Grupo } from '../../types/curso'
@@ -10,16 +10,22 @@ import {
   agregarComponente,
   asignarGrupo,
   bloques,
+  claveRaiz,
   eliminarGrupo,
   fijarPesoEnGrupo,
   fijarPesoRaiz,
+  nivelarGrupo,
+  nivelarRaiz,
   pesosFinalesComponentes,
   quitarComponente,
+  repartirGrupo,
+  repartirRaiz,
   sumaGrupo,
   sumaNotaFinal,
 } from '../../lib/grupos'
 import { PLANTILLAS, cursoVacio } from '../../lib/plantillas'
 import { CampoNumero } from '../../components/ui/CampoNumero'
+import { estadoSuma } from '../../lib/reequilibrio'
 import { SumaPorcentaje, TarjetaComponente } from './TarjetaComponente'
 
 export function EditorCurso() {
@@ -39,8 +45,14 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
   const e = curso.escala
   const resumen = useMemo(() => resumir(cursoANodo(curso), e), [curso, e])
   const suma = sumaNotaFinal(curso)
-  const sumaOk = Math.abs(suma - 100) <= 0.01
+  const tonoRaiz = estadoSuma(suma)
   const finales = pesosFinalesComponentes(curso)
+  const enGrupo = (comp: Componente) => comp.grupoId !== null && curso.grupos.some((g) => g.id === comp.grupoId)
+
+  // Porcentajes escritos a mano en esta edición: «Nivelar» no los toca (claves e:/c:/g: + id).
+  const [editados, setEditados] = useState<ReadonlySet<string>>(() => new Set())
+  const editado = (clave: string) => editados.has(clave)
+  const marcarEditado = (clave: string) => setEditados((s) => (s.has(clave) ? s : new Set(s).add(clave)))
 
   const set = (parcial: Partial<Curso>) => setCurso((c) => ({ ...c, ...parcial }))
   const setComp = (compId: string, fn: (c: Componente) => Componente) =>
@@ -48,8 +60,12 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
   const setGrupo = (grupoId: string, parcial: Partial<Grupo>) =>
     setCurso((c) => ({ ...c, grupos: c.grupos.map((g) => (g.id === grupoId ? { ...g, ...parcial } : g)) }))
   const quitar = (compId: string) => setCurso((c) => quitarComponente(c, compId))
-  const agregar = (grupoId: string | null) =>
-    setCurso((c) => agregarComponente(c, { id: nuevoId(), nombre: '', peso: 0, grupoId, evaluaciones: [{ id: nuevoId(), nombre: 'E1', peso: 100, nota: null }] }))
+  const agregar = (grupoId: string | null) => {
+    const id = nuevoId()
+    // Entra con una parte igual y cuenta como escrito a mano: «Nivelar» ajusta a los demás.
+    marcarEditado(claveRaiz('componente', id))
+    setCurso((c) => agregarComponente(c, { id, nombre: '', peso: 0, grupoId, evaluaciones: [{ id: nuevoId(), nombre: 'E1', peso: 100, nota: null }] }))
+  }
 
   // Función (no componente) para que React no remonte las tarjetas en cada tecla.
   const tarjeta = (comp: Componente) => (
@@ -61,7 +77,13 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
       pesosEfectivos={resumen.pesosEfectivos}
       escala={e}
       onCambio={(fn) => setComp(comp.id, fn)}
-      onPeso={(v) => setCurso((c) => (comp.grupoId && c.grupos.some((g) => g.id === comp.grupoId) ? fijarPesoEnGrupo(c, comp.id, v) : fijarPesoRaiz(c, { tipo: 'componente', id: comp.id }, v)))}
+      onPeso={(v) => {
+        marcarEditado(claveRaiz('componente', comp.id))
+        setCurso((c) => (comp.grupoId && c.grupos.some((g) => g.id === comp.grupoId) ? fijarPesoEnGrupo(c, comp.id, v) : fijarPesoRaiz(c, { tipo: 'componente', id: comp.id }, v)))
+      }}
+      tonoPeso={enGrupo(comp) ? estadoSuma(sumaGrupo(curso, comp.grupoId!)) : tonoRaiz}
+      editado={editado}
+      marcarEditado={marcarEditado}
       onEliminar={() => quitar(comp.id)}
       onMover={(destino) => setCurso((c) => asignarGrupo(c, comp.id, destino))}
     />
@@ -83,6 +105,15 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
     curso.grupos.forEach((g) => {
       if (g.peso <= 0) errs.push(`El grupo «${g.nombre || 'Sin nombre'}» debe pesar más de 0 %.`)
       if (!curso.componentes.some((c) => c.grupoId === g.id)) errs.push(`El grupo «${g.nombre || 'Sin nombre'}» no tiene componentes.`)
+    })
+    // Cada conjunto de porcentajes debe sumar 100 % (se corrige con «Nivelar»).
+    const noSuma = (total: number, que: string) => {
+      if (estadoSuma(total) !== 'ok') errs.push(`${que} suman ${Number(total.toFixed(2)).toLocaleString('es-CL')} % (deben sumar 100 %). Usa «Nivelar».`)
+    }
+    if (curso.componentes.length > 0) noSuma(suma, 'Los porcentajes de la nota final')
+    curso.grupos.forEach((g) => noSuma(sumaGrupo(curso, g.id), `Los componentes del grupo «${g.nombre || 'Sin nombre'}»`))
+    curso.componentes.forEach((c) => {
+      if (c.evaluaciones.length > 0) noSuma(c.evaluaciones.reduce((a, x) => a + x.peso, 0), `Las evaluaciones de «${c.nombre || 'Sin nombre'}»`)
     })
     if (curso.notaObjetivo < e.min || curso.notaObjetivo > e.max) errs.push('La nota objetivo debe estar dentro de la escala.')
     else if (!esMetaEnEscala(curso.notaObjetivo, e))
@@ -171,8 +202,9 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
         <div>
           <h2 className="text-lg font-semibold">Componentes y ponderaciones</h2>
           <p className="text-sm text-tenue">
-            Cada componente pesa un % de la nota final, y cada evaluación un % de su componente. Al cambiar un porcentaje, los demás del mismo nivel se ajustan para
-            sumar 100 %. Si ya rendiste alguna evaluación, escribe su nota; deja el campo vacío si está pendiente.
+            Cada componente pesa un % de la nota final, y cada evaluación un % de su componente; cada nivel debe sumar 100 %. Los porcentajes se ven en{' '}
+            <span className="font-medium text-acento">azul</span> si falta para 100 % y en <span className="font-medium text-mal">rojo</span> si se pasan: «Nivelar» ajusta
+            los que no modificaste. Si ya rendiste alguna evaluación, escribe su nota; deja el campo vacío si está pendiente.
           </p>
           <p className="mt-1 text-sm text-tenue">
             Opcional: usa el selector <span className="font-medium text-tinta">Grupo</span> para reunir componentes en una nota parcial (p. ej. «Nota Controles» = Controles +
@@ -195,14 +227,15 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
         )}
       </div>
 
-      <p
-        className={`mt-3 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm font-medium ${
-          sumaOk ? 'border-ok/30 bg-ok-suave text-ok' : 'border-meta/30 bg-meta-suave text-meta'
-        }`}
-      >
-        {sumaOk ? <Check className="size-4" aria-hidden /> : <TriangleAlert className="size-4" aria-hidden />}
-        Suma de la nota final: {Number(suma.toFixed(2)).toLocaleString('es-CL')} %{sumaOk ? '' : ' (debería ser 100 %)'}
-      </p>
+      <div className="mt-3">
+        <SumaPorcentaje
+          className="text-sm font-medium"
+          suma={suma}
+          texto="Suma de la nota final"
+          onNivelar={() => setCurso((c) => nivelarRaiz(c, editado))}
+          onRepartir={() => setCurso((c) => repartirRaiz(c))}
+        />
+      </div>
 
       <div className="mt-4 space-y-3">
         {bloques(curso).map((b) =>
@@ -224,8 +257,12 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
                     className="w-24 shrink-0"
                     valor={b.grupo.peso}
                     sufijo="%"
+                    tono={tonoRaiz}
                     etiqueta={`Peso de ${b.grupo.nombre} en la nota final`}
-                    onCambio={(v) => setCurso((c) => fijarPesoRaiz(c, { tipo: 'grupo', id: b.grupo.id }, v))}
+                    onCambio={(v) => {
+                      marcarEditado(claveRaiz('grupo', b.grupo.id))
+                      setCurso((c) => fijarPesoRaiz(c, { tipo: 'grupo', id: b.grupo.id }, v))
+                    }}
                   />
                   <span className="text-xs text-tenue">de la final</span>
                 </div>
@@ -249,12 +286,8 @@ function Formulario({ inicial, esNuevo }: { inicial: Curso; esNuevo: boolean }) 
                   <SumaPorcentaje
                     suma={sumaGrupo(curso, b.grupo.id)}
                     texto="Componentes del grupo"
-                    onRepartir={() =>
-                      setCurso((c) => ({
-                        ...c,
-                        componentes: c.componentes.map((k) => (k.grupoId === b.grupo.id ? { ...k, peso: 100 / b.componentes.length } : k)),
-                      }))
-                    }
+                    onNivelar={() => setCurso((c) => nivelarGrupo(c, b.grupo.id, (id) => editado(claveRaiz('componente', id))))}
+                    onRepartir={() => setCurso((c) => repartirGrupo(c, b.grupo.id))}
                   />
                 )}
               </div>

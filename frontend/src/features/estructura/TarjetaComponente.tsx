@@ -1,21 +1,51 @@
 import { Check, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import type { Escala } from '@notas/shared'
 import { repartirIgual, type Componente, type Evaluacion, type Grupo } from '../../types/curso'
-import { agregarConPeso, fijarPeso, normalizarPesos } from '../../lib/reequilibrio'
+import { agregarConPeso, estadoSuma, fijarPeso, nivelarPesos, type EstadoSuma } from '../../lib/reequilibrio'
 import { fmtPct, nuevoId } from '../../lib/formato'
 import { NUEVO_GRUPO } from '../../lib/grupos'
 import { CampoNumero } from '../../components/ui/CampoNumero'
 import { NotaInput } from '../../components/ui/NotaInput'
 
-/** Indicador de suma (verde si suma 100 %, ámbar con «Repartir igual» si no). */
-export function SumaPorcentaje({ suma, texto, onRepartir }: { suma: number; texto: string; onRepartir?: () => void }) {
-  const ok = Math.abs(suma - 100) <= 0.01
+const TONO_SUMA: Record<EstadoSuma, string> = {
+  ok: 'text-ok',
+  falta: 'font-medium text-acento',
+  sobra: 'font-medium text-mal',
+}
+
+/**
+ * Total de un grupo de porcentajes: verde si suma 100 %, azul si falta, rojo si sobra.
+ * Si no suma 100 %, ofrece «Nivelar» (ajusta lo que no se modificó a mano) y «Repartir igual».
+ */
+export function SumaPorcentaje({
+  suma,
+  texto,
+  onNivelar,
+  onRepartir,
+  className = 'text-xs',
+}: {
+  suma: number
+  texto: string
+  onNivelar?: () => void
+  onRepartir?: () => void
+  className?: string
+}) {
+  const estado = estadoSuma(suma)
+  const ok = estado === 'ok'
+  const boton = `rounded border px-1.5 py-0.5 font-medium ${estado === 'sobra' ? 'border-mal/40 hover:bg-mal-suave' : 'border-acento/40 hover:bg-acento-suave'}`
   return (
-    <span className={`inline-flex flex-wrap items-center gap-1.5 text-xs ${ok ? 'text-ok' : 'font-medium text-meta'}`}>
+    <span className={`inline-flex flex-wrap items-center gap-1.5 ${className} ${TONO_SUMA[estado]}`}>
       {ok ? <Check className="size-3.5" aria-hidden /> : <TriangleAlert className="size-3.5" aria-hidden />}
-      {texto}: {Number(suma.toFixed(2)).toLocaleString('es-CL')} %{ok ? '' : ' (debería ser 100 %)'}
+      <span>
+        {texto}: {Number(suma.toFixed(2)).toLocaleString('es-CL')} %{ok ? '' : estado === 'falta' ? ' (falta para 100 %)' : ' (pasa de 100 %)'}
+      </span>
+      {!ok && onNivelar && (
+        <button type="button" className={boton} onClick={onNivelar} title="Ajusta los porcentajes que no modificaste para llegar a 100 % (si los modificaste todos, los ajusta todos en proporción)">
+          Nivelar
+        </button>
+      )}
       {!ok && onRepartir && (
-        <button type="button" className="rounded border border-meta/40 px-1.5 py-0.5 font-medium hover:bg-meta-suave" onClick={onRepartir}>
+        <button type="button" className={boton} onClick={onRepartir}>
           Repartir igual
         </button>
       )}
@@ -31,15 +61,21 @@ interface Props {
   pesosEfectivos: Record<string, number>
   escala: Escala
   onCambio: (fn: (c: Componente) => Componente) => void
-  /** Cambia el % del componente (en su grupo o en la nota final) reequilibrando a sus hermanos. */
+  /** Cambia el % del componente (en su grupo o en la nota final); no toca a sus hermanos. */
   onPeso: (valor: number) => void
+  /** Total de los hermanos del componente (su grupo o el primer nivel), para colorear su %. */
+  tonoPeso: EstadoSuma
+  /** Porcentajes escritos a mano en esta edición (claves `e:<id>` de evaluaciones), para «Nivelar». */
+  editado: (clave: string) => boolean
+  marcarEditado: (clave: string) => void
   onEliminar: () => void
   onMover: (destino: string | null) => void
 }
 
-export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, escala, onCambio, onPeso, onEliminar, onMover }: Props) {
+export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, escala, onCambio, onPeso, tonoPeso, editado, marcarEditado, onEliminar, onMover }: Props) {
   const enGrupo = c.grupoId !== null && grupos.some((g) => g.id === c.grupoId)
   const sumaEv = c.evaluaciones.reduce((a, x) => a + x.peso, 0)
+  const tonoEv = estadoSuma(sumaEv)
   const setEvs = (fn: (evs: Evaluacion[]) => Evaluacion[]) => onCambio((comp) => ({ ...comp, evaluaciones: fn(comp.evaluaciones) }))
   const setEv = (evId: string, parcial: Partial<Evaluacion>) => setEvs((evs) => evs.map((y) => (y.id === evId ? { ...y, ...parcial } : y)))
 
@@ -58,6 +94,7 @@ export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, 
             className="w-24 shrink-0"
             valor={c.peso}
             sufijo="%"
+            tono={tonoPeso}
             etiqueta={enGrupo ? `Peso de ${c.nombre} dentro de su grupo` : `Peso de ${c.nombre} en la nota final`}
             onCambio={onPeso}
           />
@@ -116,8 +153,12 @@ export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, 
               className="w-24 shrink-0"
               valor={ev.peso}
               sufijo="%"
+              tono={tonoEv}
               etiqueta={`Porcentaje de ${ev.nombre} dentro de ${c.nombre}`}
-              onCambio={(v) => setEvs((evs) => fijarPeso(evs, ev.id, v))}
+              onCambio={(v) => {
+                marcarEditado(`e:${ev.id}`)
+                setEvs((evs) => fijarPeso(evs, ev.id, v))
+              }}
             />
             <NotaInput
               className="shrink-0"
@@ -133,7 +174,7 @@ export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, 
             <button
               className="btn-icono ml-auto shrink-0 sm:ml-0"
               aria-label={`Quitar ${ev.nombre}`}
-              onClick={() => setEvs((evs) => normalizarPesos(evs.filter((y) => y.id !== ev.id)))}
+              onClick={() => setEvs((evs) => evs.filter((y) => y.id !== ev.id))}
             >
               <Trash2 className="size-4" />
             </button>
@@ -143,13 +184,23 @@ export function TarjetaComponente({ comp: c, grupos, pesoFinal, pesosEfectivos, 
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <button
           className="inline-flex items-center gap-1 text-sm font-medium text-acento hover:underline"
-          onClick={() =>
-            setEvs((evs) => agregarConPeso(evs, { id: nuevoId(), nombre: `${c.nombre.slice(0, 1) || 'E'}${evs.length + 1}`, peso: 0, nota: null } as Evaluacion))
-          }
+          onClick={() => {
+            const id = nuevoId()
+            // La nueva entra con una parte igual y cuenta como escrita a mano: «Nivelar» ajusta las demás.
+            marcarEditado(`e:${id}`)
+            setEvs((evs) => agregarConPeso(evs, { id, nombre: `${c.nombre.slice(0, 1) || 'E'}${evs.length + 1}`, peso: 0, nota: null } as Evaluacion))
+          }}
         >
           <Plus className="size-4" aria-hidden /> Evaluación
         </button>
-        {c.evaluaciones.length > 0 && <SumaPorcentaje suma={sumaEv} texto="Evaluaciones" onRepartir={() => setEvs(repartirIgual)} />}
+        {c.evaluaciones.length > 0 && (
+          <SumaPorcentaje
+            suma={sumaEv}
+            texto="Evaluaciones"
+            onNivelar={() => setEvs((evs) => nivelarPesos(evs, (id) => editado(`e:${id}`)))}
+            onRepartir={() => setEvs(repartirIgual)}
+          />
+        )}
       </div>
     </div>
   )

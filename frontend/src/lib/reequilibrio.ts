@@ -1,35 +1,58 @@
-// Reequilibrio de porcentajes entre hermanos (evaluaciones de un componente,
-// componentes de un grupo, o el primer nivel de la nota final): al fijar uno,
-// el resto se ajusta proporcionalmente para que el total siga siendo 100 %.
-// Ejemplo: 33/33/33 → el primero a 60 → 60/20/20.
+// Porcentajes entre hermanos (evaluaciones de un componente, componentes de un grupo, o el
+// primer nivel de la nota final).
+//
+// Escribir un porcentaje cambia SOLO ese porcentaje: nada se reajusta por su cuenta, para no
+// pisar lo que se escribió a mano. Si el total no es 100 %, el botón «Nivelar» lo corrige:
+//   - ajusta en proporción los porcentajes que NO se modificaron a mano en esta edición,
+//     para completar lo que falta (o quitar lo que sobra);
+//   - si no hay ninguno sin modificar, o lo modificado ya suma más de 100 %, escala todos.
+// Ejemplo: 33/33/33 → el primero a 60 y el segundo a 30 → «Nivelar» → 60/30/10.
 
 interface ConPeso {
   id: string
   peso: number
 }
 
-/** Fija el peso de `id` (0–100) y reparte lo que queda entre los demás, en proporción a sus pesos actuales. */
-export function fijarPeso<T extends ConPeso>(items: T[], id: string, valor: number): T[] {
-  const v = Math.min(100, Math.max(0, valor))
-  const otros = items.filter((x) => x.id !== id)
-  if (otros.length === 0) return items.map((x) => (x.id === id ? { ...x, peso: v } : x))
-  const resto = 100 - v
-  const suma = otros.reduce((a, x) => a + x.peso, 0)
-  return items.map((x) => {
-    if (x.id === id) return { ...x, peso: v }
-    return { ...x, peso: suma > 0 ? (x.peso / suma) * resto : resto / otros.length }
-  })
+const acotar = (v: number) => Math.min(100, Math.max(0, v))
+const sumar = (items: { peso: number }[]) => items.reduce((a, x) => a + x.peso, 0)
+
+/** Estado del total: 'falta' (< 100 %), 'ok' o 'sobra' (> 100 %). */
+export type EstadoSuma = 'falta' | 'ok' | 'sobra'
+export function estadoSuma(suma: number): EstadoSuma {
+  if (Math.abs(suma - 100) <= 0.01) return 'ok'
+  return suma < 100 ? 'falta' : 'sobra'
 }
 
-/** Escala todos para que sumen 100 (p. ej. después de quitar uno). */
+/** Cambia el peso de `id` (acotado a 0–100) sin tocar a los demás. */
+export function fijarPeso<T extends ConPeso>(items: T[], id: string, valor: number): T[] {
+  return items.map((x) => (x.id === id ? { ...x, peso: acotar(valor) } : x))
+}
+
+/** Escala todos para que sumen 100. */
 export function normalizarPesos<T extends ConPeso>(items: T[]): T[] {
   if (items.length === 0) return items
-  const suma = items.reduce((a, x) => a + x.peso, 0)
+  const suma = sumar(items)
   return items.map((x) => ({ ...x, peso: suma > 0 ? (x.peso / suma) * 100 : 100 / items.length }))
 }
 
-/** Agrega un elemento con una parte igual (100 / n) y ajusta el resto en proporción. */
+/**
+ * Deja el total en 100 %, respetando lo escrito a mano (`editado(id)`): ajusta en proporción
+ * los demás para completar lo que falta. Si no hay ninguno sin editar, o lo editado ya pasa
+ * de 100 %, escala todos en proporción.
+ */
+export function nivelarPesos<T extends ConPeso>(items: T[], editado: (id: string) => boolean): T[] {
+  const libres = items.filter((x) => !editado(x.id))
+  const resto = 100 - sumar(items.filter((x) => editado(x.id)))
+  if (libres.length === 0 || resto < -0.005) return normalizarPesos(items)
+  const r = Math.max(0, resto)
+  const sumaLibres = sumar(libres)
+  return items.map((x) => {
+    if (editado(x.id)) return x
+    return { ...x, peso: sumaLibres > 0 ? (x.peso / sumaLibres) * r : r / libres.length }
+  })
+}
+
+/** Agrega un elemento con una parte igual (100 / n) sin tocar a los demás. */
 export function agregarConPeso<T extends ConPeso>(items: T[], nuevo: T): T[] {
-  const lista = [...items, nuevo]
-  return fijarPeso(lista, nuevo.id, 100 / lista.length)
+  return [...items, { ...nuevo, peso: 100 / (items.length + 1) }]
 }

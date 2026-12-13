@@ -6,7 +6,7 @@
 
 import type { Componente, Curso, Grupo } from '../types/curso'
 import { nuevoId } from './formato'
-import { fijarPeso, normalizarPesos } from './reequilibrio'
+import { fijarPeso, nivelarPesos, normalizarPesos } from './reequilibrio'
 
 type ConGrupos = Pick<Curso, 'componentes' | 'grupos'>
 
@@ -139,7 +139,7 @@ function aplicarRaiz<T extends ConGrupos>(curso: T, items: { id: string; peso: n
   }
 }
 
-/** Fija el % de la nota final de un grupo o componente sin grupo; el resto del primer nivel se ajusta. */
+/** Cambia el % de la nota final de un grupo o componente sin grupo (los demás no cambian). */
 export function fijarPesoRaiz<T extends ConGrupos>(curso: T, ref: { tipo: 'grupo' | 'componente'; id: string }, valor: number): T {
   return aplicarRaiz(curso, fijarPeso(raizItems(curso), `${ref.tipo === 'grupo' ? 'g' : 'c'}:${ref.id}`, valor))
 }
@@ -148,12 +148,26 @@ export function normalizarRaiz<T extends ConGrupos>(curso: T): T {
   return aplicarRaiz(curso, normalizarPesos(raizItems(curso)))
 }
 
+/** Clave de edición de un elemento del primer nivel (la que usa `nivelarRaiz`). */
+export const claveRaiz = (tipo: 'grupo' | 'componente', id: string) => `${tipo === 'grupo' ? 'g' : 'c'}:${id}`
+
+/** «Nivelar» el primer nivel: respeta lo editado a mano (`editado(claveRaiz(...))`). */
+export function nivelarRaiz<T extends ConGrupos>(curso: T, editado: (clave: string) => boolean): T {
+  return aplicarRaiz(curso, nivelarPesos(raizItems(curso), editado))
+}
+
+/** «Repartir igual» en el primer nivel. */
+export function repartirRaiz<T extends ConGrupos>(curso: T): T {
+  const items = raizItems(curso)
+  return aplicarRaiz(curso, items.map((x) => ({ ...x, peso: 100 / items.length })))
+}
+
 function aplicarGrupo<T extends ConGrupos>(curso: T, items: { id: string; peso: number }[]): T {
   const m = new Map(items.map((x) => [x.id, x.peso]))
   return { ...curso, componentes: curso.componentes.map((c) => (m.has(c.id) ? { ...c, peso: m.get(c.id)! } : c)) }
 }
 
-/** Fija el % (dentro de su grupo) de un componente; los demás del grupo se ajustan. */
+/** Cambia el % (dentro de su grupo) de un componente (los demás no cambian). */
 export function fijarPesoEnGrupo<T extends ConGrupos>(curso: T, compId: string, valor: number): T {
   const comp = curso.componentes.find((c) => c.id === compId)
   if (!comp?.grupoId) return curso
@@ -164,7 +178,18 @@ export function normalizarGrupo<T extends ConGrupos>(curso: T, grupoId: string):
   return aplicarGrupo(curso, normalizarPesos(miembros(curso, grupoId)))
 }
 
-/** Agrega un componente (al primer nivel o a un grupo) con una parte igual, ajustando a sus hermanos. */
+/** «Nivelar» un grupo: respeta los componentes editados a mano (`editado(idComponente)`). */
+export function nivelarGrupo<T extends ConGrupos>(curso: T, grupoId: string, editado: (id: string) => boolean): T {
+  return aplicarGrupo(curso, nivelarPesos(miembros(curso, grupoId), editado))
+}
+
+/** «Repartir igual» dentro de un grupo. */
+export function repartirGrupo<T extends ConGrupos>(curso: T, grupoId: string): T {
+  const m = miembros(curso, grupoId)
+  return aplicarGrupo(curso, m.map((x) => ({ ...x, peso: 100 / m.length })))
+}
+
+/** Agrega un componente (al primer nivel o a un grupo) con una parte igual (100 / n), sin tocar a sus hermanos. */
 export function agregarComponente<T extends ConGrupos>(curso: T, nuevo: Componente): T {
   const ids = new Set(curso.grupos.map((g) => g.id))
   if (nuevo.grupoId && ids.has(nuevo.grupoId)) {
@@ -177,12 +202,11 @@ export function agregarComponente<T extends ConGrupos>(curso: T, nuevo: Componen
   return fijarPesoRaiz(conNuevo, { tipo: 'componente', id: nuevo.id }, 100 / raizItems(conNuevo).length)
 }
 
-/** Quita un componente y reajusta a sus hermanos para que sigan sumando 100 %. */
+/** Quita un componente sin reajustar a sus hermanos (el total se corrige con «Nivelar»). */
 export function quitarComponente<T extends ConGrupos>(curso: T, compId: string): T {
   const comp = curso.componentes.find((c) => c.id === compId)
   if (!comp) return curso
-  const sin = { ...curso, componentes: curso.componentes.filter((c) => c.id !== compId) }
-  if (comp.grupoId && sin.componentes.some((c) => c.grupoId === comp.grupoId)) return normalizarGrupo(sin, comp.grupoId)
-  // Sin grupo, o su grupo quedó vacío (se elimina): se reajusta el primer nivel.
-  return normalizarRaiz({ ...sin, grupos: sin.grupos.filter((g) => sin.componentes.some((c) => c.grupoId === g.id)) })
+  const componentes = curso.componentes.filter((c) => c.id !== compId)
+  // Si su grupo quedó vacío, el grupo se elimina.
+  return { ...curso, componentes, grupos: curso.grupos.filter((g) => componentes.some((c) => c.grupoId === g.id)) }
 }

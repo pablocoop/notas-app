@@ -8,7 +8,7 @@ Aplicación web para registrar cursos con sus ponderaciones y estimar las notas 
 ## Qué incluye este MVP
 
 - **Cursos** con nombre, código y escala de notas (Chile 1,0–7,0 por defecto; también 0–20, 0–10, 0–100 o personalizada).
-- **Componentes y ponderaciones**: cada componente pesa un % de la nota final y cada evaluación un % de su componente. Al cambiar un porcentaje, los demás del mismo nivel se ajustan en proporción para sumar 100 % (p. ej. 33/33/33 → 60/20/20); lo mismo al agregar o quitar. El editor muestra cuánto pesa cada evaluación en la nota final.
+- **Componentes y ponderaciones**: cada componente pesa un % de la nota final y cada evaluación un % de su componente. Cambiar un porcentaje no modifica los demás. Si un nivel no suma 100 %, sus porcentajes se ven en azul (falta) o en rojo (sobra) y aparecen **Nivelar** —ajusta en proporción los porcentajes que no escribiste a mano en esa edición (p. ej. 33/33/33 → 60 y 30 → 60/30/10); si los escribiste todos, los escala todos— y **Repartir igual**. No se puede guardar el curso hasta que cada nivel sume 100 %. El editor muestra cuánto pesa cada evaluación en la nota final.
 - **Grupos de ponderación (opcional)**: reúnen componentes en una nota parcial, p. ej. «Nota Controles» (Controles + Examen) = 60 % de la nota final y Tareas = 40 %. Se asignan con el selector «Grupo» de cada componente; al agrupar o desagrupar se conserva lo que pesa cada uno en la nota final. Plantillas disponibles: **Teórico 60 % + Práctico 40 %**, **(Controles + Examen) 60 % + Tareas 40 %** (la inicial) y **(Controles + Examen) 60 % + (Tareas + Ejercicios) 40 %**.
 - **Registro de notas**: directamente al crear o editar el curso (columna «Nota», opcional) o en la pestaña «Registrar notas». Una evaluación sin nota queda pendiente. Acepta coma o punto decimal.
 - **Mis cursos**: tarjetas simples. A la izquierda, destacada, la **nota mínima necesaria** (considera lo fijado en el simulador; si hay notas fijadas, muestra la versión «sin simular» y «N fijadas · M por calcular»). A la derecha, el promedio actual (aproximado), el % de cada componente en la nota final y el avance.
@@ -46,7 +46,7 @@ notas-app/
 │       ├── features/        # cursos/, estructura/ (editor), simulador/, analisis/, respaldo/ (Tus datos)
 │       ├── components/ui/   # NotaInput, SliderNota, CampoNumero
 │       ├── lib/grupos.ts    # grupos de ponderación (agrupar conservando pesos)
-│       ├── lib/reequilibrio.ts # ajuste proporcional para que cada nivel sume 100 %
+│       ├── lib/reequilibrio.ts # porcentajes por nivel: fijar, «Nivelar» y estado de la suma
 │       ├── lib/cifrado.ts   # copias protegidas (PBKDF2 + AES-GCM, Web Crypto)
 │       ├── lib/sincronizacion.ts # carga desde el servidor, recordar dispositivo, autocarga
 │       ├── store/cursos.ts  # estado persistido en localStorage (con migración de versiones)
